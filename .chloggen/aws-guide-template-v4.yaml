@@ -1,0 +1,6 @@
+change_type: enhancement
+component: docs
+note: "The AWS CloudFormation integration guide and example now deploy the v4 template, the one the Dash0 Connect AWS wizard launches, and pass its new `EnableLogGroupInstrumentation` parameter."
+issues: [232]
+subtext: |
+  v4 has the same outputs as v3. `EnableLogGroupInstrumentation` defaults to `"true"`; set it to `"false"` when moving an existing stack from v3 to keep its previous resources.
