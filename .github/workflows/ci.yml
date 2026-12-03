@@ -35,6 +35,7 @@ jobs:
         env:
           DASH0_URL: ${{ secrets.DASH0_URL }}
           DASH0_AUTH_TOKEN: ${{ secrets.DASH0_AUTH_TOKEN }}
+          DASH0_ACC_DATASET_PERMISSION_LEVELS: "1"
 
   lint-go:
     runs-on: ubuntu-latest
