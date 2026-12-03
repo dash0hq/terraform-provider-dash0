@@ -188,7 +188,7 @@ func TestAccDatasetResource_Permissions(t *testing.T) {
 		Steps: []resource.TestStep{
 			// First, so the post-test destroy runs with a valid config.
 			{
-				Config:      testAccDatasetResourceConfig(withPermissions("[dataset:read, dataset:write]")),
+				Config:      testAccDatasetResourceConfig(withPermissions("[dataset:read, dataset:write, dataset:createCheckRule]")),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`grants dataset:write`),
 			},
@@ -227,6 +227,48 @@ func TestAccDatasetResource_Permissions(t *testing.T) {
 				Config:             testAccDatasetResourceConfig(withPermissions("[dataset:read, dataset:createSLO]")),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+}
+
+// TestAccDatasetResource_PermissionLevels applies the edit and maintain
+// levels, which Dash0 stores as their full bundle, and checks that the plan
+// stays empty. It needs dash0hq/dash0#31293 deployed to the target API.
+func TestAccDatasetResource_PermissionLevels(t *testing.T) {
+	if os.Getenv("TF_ACC") != "1" {
+		t.Skip("Acceptance tests skipped unless TF_ACC=1")
+	}
+	if os.Getenv("DASH0_ACC_DATASET_PERMISSION_LEVELS") != "1" {
+		t.Skip("Skipped unless DASH0_ACC_DATASET_PERMISSION_LEVELS=1: the API accepts permission levels only once dash0hq/dash0#31293 is deployed")
+	}
+
+	slug := fmt.Sprintf("tf-acc-dl-%d-%d", time.Now().Unix(), rand.IntN(100000))
+	withPermissions := func(actions string) string {
+		return testAccDatasetYaml(slug, "Terraform Acceptance Permission Levels") +
+			"\n  permissions:\n    - role: basic_member\n      actions: " + actions
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckDatasetDestroyed(slug),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccDatasetResourceConfig(withPermissions("[dataset:read, dataset:write]")),
+				Check:  testAccCheckDatasetPermissions(slug, `"dataset:createCheckRule"`),
+			},
+			{
+				Config:   testAccDatasetResourceConfig(withPermissions("[dataset:read, dataset:write]")),
+				PlanOnly: true,
+			},
+			{
+				Config: testAccDatasetResourceConfig(withPermissions("[dataset:read, dataset:write, dataset:delete]")),
+				Check:  testAccCheckDatasetPermissions(slug, `"dataset:manageSandboxEnvironments"`),
+			},
+			{
+				Config:   testAccDatasetResourceConfig(withPermissions("[dataset:read, dataset:write, dataset:delete]")),
+				PlanOnly: true,
 			},
 		},
 	})
