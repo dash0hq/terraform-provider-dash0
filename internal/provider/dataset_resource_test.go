@@ -368,6 +368,58 @@ func TestDatasetResource_PlanPermissions(t *testing.T) {
 	})
 }
 
+const (
+	datasetEditBundle            = `["dataset:read","dataset:createSyntheticCheck","dataset:createCheckRule","dataset:createRecordingRuleGroup","dataset:createSLO","dataset:managePlatformVariablesAndSecrets"]`
+	datasetMaintainBundleNoWrite = `["dataset:read","dataset:createSyntheticCheck","dataset:createCheckRule","dataset:createRecordingRuleGroup","dataset:createSLO","dataset:managePlatformVariablesAndSecrets","dataset:manageSandboxEnvironments","dataset:delete"]`
+)
+
+// datasetWithGrant is the API response for datasetTestYaml with one team-a grant.
+func datasetWithGrant(actions string) string {
+	return `{"apiVersion":"dash0.com/v1alpha1","kind":"Dash0Dataset","metadata":{"name":"Production","labels":{"dash0.com/id":"production"}},
+	  "spec":{"retention":{"traces":"30d"},"permissions":[{"teamId":"team-a","actions":` + actions + `}]}}`
+}
+
+// Dash0 stores a permission level as its full bundle, so GET differs from the
+// configured level. Neither the plan (here against a state imported from GET)
+// nor Read may show that as a change.
+func TestDatasetResource_PermissionLevelsCauseNoDrift(t *testing.T) {
+	for _, tc := range []struct{ level, stored string }{
+		{"[dataset:read]", `["dataset:read"]`},
+		{"[dataset:read, dataset:write]", datasetEditBundle},
+		{"[dataset:write, dataset:read]", datasetEditBundle},
+		{"[dataset:read, dataset:write, dataset:delete]", datasetMaintainBundleNoWrite},
+	} {
+		t.Run(tc.level, func(t *testing.T) {
+			config := datasetTestYaml + "\n  permissions:\n    - teamId: team-a\n      actions: " + tc.level
+			apiResponse := datasetWithGrant(tc.stored)
+			assert.Equal(t, apiResponse, datasetPlannedYaml(t, apiResponse, config), "plan")
+			_, got := datasetRead(t, config, apiResponse, nil)
+			assert.Equal(t, config, got.DatasetYaml.ValueString(), "read")
+		})
+	}
+}
+
+// Only a level is aligned: other lists compare literally.
+func TestDatasetResource_GranularPermissionsCompareLiterally(t *testing.T) {
+	t.Run("a list spelling out a bundle matches it", func(t *testing.T) {
+		config := datasetTestYaml + "\n  permissions:\n    - teamId: team-a\n      actions: " + datasetEditBundle
+		apiResponse := datasetWithGrant(datasetEditBundle)
+		assert.Equal(t, apiResponse, datasetPlannedYaml(t, apiResponse, config))
+	})
+	t.Run("a level whose bundle changed out of band drifts", func(t *testing.T) {
+		config := datasetTestYaml + "\n  permissions:\n    - teamId: team-a\n      actions: [dataset:read]"
+		apiResponse := datasetWithGrant(datasetEditBundle)
+		assert.Equal(t, config, datasetPlannedYaml(t, apiResponse, config))
+		_, got := datasetRead(t, config, apiResponse, nil)
+		assert.Equal(t, apiResponse, got.DatasetYaml.ValueString())
+	})
+	t.Run("a granular list is not aligned to a bundle", func(t *testing.T) {
+		config := datasetTestYaml + "\n  permissions:\n    - teamId: team-a\n      actions: [dataset:read, dataset:createSLO]"
+		apiResponse := datasetWithGrant(datasetEditBundle)
+		assert.Equal(t, config, datasetPlannedYaml(t, apiResponse, config))
+	})
+}
+
 func TestDatasetResource_ValidateConfig(t *testing.T) {
 	validate := func(y string) *resource.ValidateConfigResponse {
 		resp := &resource.ValidateConfigResponse{}
@@ -384,9 +436,14 @@ func TestDatasetResource_ValidateConfig(t *testing.T) {
 	assert.Empty(t, validate(datasetNoSlugYaml).Diagnostics, "the slug is optional")
 	assert.Empty(t, validate(datasetTestYaml+datasetTestPermissions).Diagnostics)
 	assert.Empty(t, validate(datasetTestYaml+"\n  permissions: []").Diagnostics)
-	writeGrant := validate(datasetTestYaml + "\n  permissions:\n    - teamId: team-a\n      actions: [dataset:read, dataset:write]").Diagnostics
-	assert.True(t, writeGrant.HasError())
-	assert.Contains(t, writeGrant.Errors()[0].Detail(), "spec.permissions[0] grants dataset:write")
+	for _, level := range []string{"[dataset:read, dataset:write]", "[dataset:write, dataset:read]", "[dataset:read, dataset:write, dataset:delete]", "[dataset:delete, dataset:write, dataset:read]"} {
+		assert.Empty(t, validate(datasetTestYaml+"\n  permissions:\n    - teamId: team-a\n      actions: "+level).Diagnostics, level)
+	}
+	for _, granular := range []string{"[dataset:write]", "[dataset:read, dataset:write, dataset:createSLO]", "[dataset:write, dataset:delete]"} {
+		writeGrant := validate(datasetTestYaml + "\n  permissions:\n    - teamId: team-a\n      actions: " + granular).Diagnostics
+		assert.True(t, writeGrant.HasError(), granular)
+		assert.Contains(t, writeGrant.Errors()[0].Detail(), "spec.permissions[0] grants dataset:write")
+	}
 	assert.Empty(t, validate(datasetTestYaml+"\n  slug: production").Diagnostics, "matching slugs")
 	differ := validate(datasetTestYaml + "\n  slug: prod").Diagnostics
 	assert.True(t, differ.HasError())
