@@ -318,3 +318,39 @@ func TestResolveTimeSeriesAggregation(t *testing.T) {
 		assert.Equal(t, "", id)
 	})
 }
+
+// TestCreateTimeSeriesAggregation_SendsEntityModificationsAndGaugeAggregation
+// pins that the typed round trip through dash0.TimeSeriesAggregationDefinition
+// keeps the entity modifications, the resource context, and gaugeAggregation.
+// A client without these fields would drop them silently.
+func TestCreateTimeSeriesAggregation_SendsEntityModificationsAndGaugeAggregation(t *testing.T) {
+	const withEntities = `{
+		"kind": "Dash0TimeSeriesAggregation",
+		"metadata": {"name": "pod-cpu-by-deployment"},
+		"spec": {
+			"enabled": true,
+			"gaugeAggregation": "avg",
+			"attributeModifications": [
+				{"kind": "keep_entity", "spec": {"entities": ["k8s.deployment", "k8s.namespace"]}},
+				{"kind": "drop_attributes", "spec": {"context": "resource", "keyMatcher": {"operator": "starts_with", "value": "k8s.pod."}}}
+			],
+			"match": {"metricNameMatcher": {"operator": "is", "value": "k8s.pod.cpu.usage"}},
+			"sample": {"interval": "5m"}
+		}
+	}`
+
+	c, recorded := newTSATestClient(t, echoTSAHandler)
+
+	err := c.CreateTimeSeriesAggregation(t.Context(), "tf_abc", withEntities, "production")
+	require.NoError(t, err)
+
+	require.Len(t, *recorded, 1)
+	var sent map[string]any
+	require.NoError(t, json.Unmarshal((*recorded)[0].body, &sent))
+	spec := sent["spec"].(map[string]any)
+	assert.Equal(t, "avg", spec["gaugeAggregation"])
+	mods := spec["attributeModifications"].([]any)
+	require.Len(t, mods, 2)
+	assert.Equal(t, map[string]any{"kind": "keep_entity", "spec": map[string]any{"entities": []any{"k8s.deployment", "k8s.namespace"}}}, mods[0])
+	assert.Equal(t, "resource", mods[1].(map[string]any)["spec"].(map[string]any)["context"])
+}
