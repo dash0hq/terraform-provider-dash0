@@ -8,7 +8,7 @@ component: time_series_aggregations
 note: "`dash0_time_series_aggregation` supports entity-based attribute modifications and `gaugeAggregation`."
 
 # Mandatory: One or more tracking issues related to the change. You can use the PR number here if no issue exists.
-issues: [0]
+issues: [236]
 
 # (Optional) One or more lines of additional information to render under the main note that will be appended to the release notes.
 # Use pipe (|) for multiline entries.
