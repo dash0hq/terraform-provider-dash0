@@ -399,6 +399,34 @@ func TestDatasetResource_PermissionLevelsCauseNoDrift(t *testing.T) {
 	}
 }
 
+// Each grant is aligned on its own principal, whatever its kind and position.
+func TestDatasetResource_PermissionLevelsAlignPerGrant(t *testing.T) {
+	config := datasetTestYaml + `
+  permissions:
+    - role: basic_member
+      actions: [dataset:read]
+    - userId: user_1
+      actions: [dataset:read, dataset:write, dataset:delete]
+    - teamId: team-a
+      actions: [dataset:read, dataset:write]
+    - teamId: team-b
+      actions: [dataset:read, dataset:createSLO]`
+	apiResponse := `{"apiVersion":"dash0.com/v1alpha1","kind":"Dash0Dataset","metadata":{"name":"Production","labels":{"dash0.com/id":"production"}},
+	  "spec":{"retention":{"traces":"30d"},"permissions":[
+	    {"teamId":"team-b","actions":["dataset:read","dataset:createSLO"]},
+	    {"teamId":"team-a","actions":` + datasetEditBundle + `},
+	    {"role":"basic_member","actions":["dataset:read"]},
+	    {"userId":"user_1","actions":` + datasetMaintainBundleNoWrite + `}]}}`
+
+	assert.Equal(t, apiResponse, datasetPlannedYaml(t, apiResponse, config), "plan")
+	_, got := datasetRead(t, config, apiResponse, nil)
+	assert.Equal(t, config, got.DatasetYaml.ValueString(), "read")
+
+	// The user's bundle no longer matches maintain: only that grant drifts.
+	drifted := strings.Replace(apiResponse, datasetMaintainBundleNoWrite, datasetEditBundle, 1)
+	assert.Equal(t, config, datasetPlannedYaml(t, drifted, config), "plan with drift")
+}
+
 // Only a level is aligned: other lists compare literally.
 func TestDatasetResource_GranularPermissionsCompareLiterally(t *testing.T) {
 	t.Run("a list spelling out a bundle matches it", func(t *testing.T) {
