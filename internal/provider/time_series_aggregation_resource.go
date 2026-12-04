@@ -44,6 +44,46 @@ var timeSeriesAggregationConditionallyIgnoredFields = append(
 	"spec.priority", // server default: 2; a *int with omitempty, so genuinely omittable
 )
 
+// normalizeGaugeAggregationDefault removes the gaugeAggregation key at the given
+// path when it is `last`, the value the server applies when the field is absent.
+// Used on both sides of a drift comparison, never on the stored value, so an
+// omitted field and an explicit `last` compare equal while an out-of-band
+// change to another value is still reported. A document that does not parse,
+// or has no `last` at that path, is returned unchanged.
+func normalizeGaugeAggregationDefault(document string, path ...string) string {
+	var parsed map[string]interface{}
+	if err := yaml.Unmarshal([]byte(document), &parsed); err != nil {
+		return document
+	}
+	parent := parsed
+	for _, key := range path {
+		next, ok := parent[key].(map[string]interface{})
+		if !ok {
+			return document
+		}
+		parent = next
+	}
+	if parent["gaugeAggregation"] != string(dash0.TimeSeriesAggregationGaugeAggregationLast) {
+		return document
+	}
+	delete(parent, "gaugeAggregation")
+	normalized, err := yaml.Marshal(parsed)
+	if err != nil {
+		return document
+	}
+	return string(normalized)
+}
+
+// timeSeriesAggregationYAMLEquivalent is CustomLabelsYAMLEquivalent with
+// spec.gaugeAggregation: last treated as equal to an omitted field.
+func timeSeriesAggregationYAMLEquivalent(yamlA, yamlB string, additionalIgnoredFields []string) (bool, error) {
+	return converter.CustomLabelsYAMLEquivalent(
+		normalizeGaugeAggregationDefault(yamlA, "spec"),
+		normalizeGaugeAggregationDefault(yamlB, "spec"),
+		additionalIgnoredFields,
+	)
+}
+
 // Ensure the implementation satisfies the expected interfaces.
 var (
 	_ resource.Resource                   = &TimeSeriesAggregationResource{}
@@ -142,10 +182,12 @@ func (r *TimeSeriesAggregationResource) Schema(_ context.Context, _ resource.Sch
 			"time_series_aggregation_yaml": schema.StringAttribute{
 				Description: "The time series aggregation definition in YAML format. The YAML must declare `kind: Dash0TimeSeriesAggregation`, an explicit `spec.enabled`, and a `spec` describing which metrics to match and how to aggregate them. " +
 					"`spec.priority` is defaulted by the server (to `2`) and is excluded from drift detection when omitted from the configuration. " +
+					"`spec.gaugeAggregation` (`avg`, `sum`, `min`, `max` or `last`) sets how gauges are merged; `last` is the default and is treated as equal to an omitted field. " +
+					"`spec.attributeModifications[]` accepts `keep_attributes` and `drop_attributes` (optionally scoped with `spec.context`), and `keep_entity` and `drop_entity` with `spec.entities`, a list of OpenTelemetry entity types such as `k8s.pod`. The order of list items does not cause a diff. " +
 					"`metadata.labels.custom` holds your own labels and is covered by drift detection. The other `metadata.labels` keys are server-managed and ignored.",
 				Required: true,
 				PlanModifiers: []planmodifier.String{
-					customplanmodifier.YAMLSemanticEqualConditionallyComparing(timeSeriesAggregationConditionallyIgnoredFields, converter.CustomLabelsYAMLEquivalent),
+					customplanmodifier.YAMLSemanticEqualConditionallyComparing(timeSeriesAggregationConditionallyIgnoredFields, timeSeriesAggregationYAMLEquivalent),
 				},
 			},
 		},
@@ -308,7 +350,7 @@ func (r *TimeSeriesAggregationResource) Read(ctx context.Context, req resource.R
 	if state.TimeSeriesAggregationYaml.ValueString() != "" {
 		stateYAML := state.TimeSeriesAggregationYaml.ValueString()
 		additionalIgnored := converter.FieldsAbsentFromYAML(stateYAML, timeSeriesAggregationConditionallyIgnoredFields)
-		equivalent, err := converter.CustomLabelsYAMLEquivalent(stateYAML, apiResponseJSON, additionalIgnored)
+		equivalent, err := timeSeriesAggregationYAMLEquivalent(stateYAML, apiResponseJSON, additionalIgnored)
 		if err != nil {
 			resp.Diagnostics.AddWarning(
 				"Time Series Aggregation Comparison Error",

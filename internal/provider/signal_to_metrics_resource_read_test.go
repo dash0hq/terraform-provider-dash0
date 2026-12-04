@@ -296,11 +296,14 @@ func TestNormalizeSignalToMetricsDefaults(t *testing.T) {
 		{"absent stays absent", "spec:\n  enabled: true\n", false},
 		{"no spec", "kind: Dash0SignalToMetrics\n", false},
 		{"invalid YAML is returned unchanged", "spec: [", false},
+		{"gaugeAggregation last is removed", "spec:\n  output:\n    gaugeAggregation: last\n", true},
+		{"gaugeAggregation max is kept", "spec:\n  output:\n    gaugeAggregation: max\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := normalizeSignalToMetricsDefaults(tc.document)
 			if tc.removed {
 				assert.NotContains(t, got, "targetDatasetMode")
+				assert.NotContains(t, got, "gaugeAggregation")
 			} else {
 				assert.Equal(t, tc.document, got)
 			}
