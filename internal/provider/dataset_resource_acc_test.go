@@ -234,13 +234,10 @@ func TestAccDatasetResource_Permissions(t *testing.T) {
 
 // TestAccDatasetResource_PermissionLevels applies the edit and maintain
 // levels, which Dash0 stores as their full bundle, and checks that the plan
-// stays empty. It needs dash0hq/dash0#31293 deployed to the target API.
+// stays empty.
 func TestAccDatasetResource_PermissionLevels(t *testing.T) {
 	if os.Getenv("TF_ACC") != "1" {
 		t.Skip("Acceptance tests skipped unless TF_ACC=1")
-	}
-	if os.Getenv("DASH0_ACC_DATASET_PERMISSION_LEVELS") != "1" {
-		t.Skip("Skipped unless DASH0_ACC_DATASET_PERMISSION_LEVELS=1: the API accepts permission levels only once dash0hq/dash0#31293 is deployed")
 	}
 
 	slug := fmt.Sprintf("tf-acc-dl-%d-%d", time.Now().Unix(), rand.IntN(100000))
