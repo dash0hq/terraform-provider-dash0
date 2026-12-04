@@ -116,6 +116,7 @@ func (r *SignalToMetricsResource) Schema(_ context.Context, _ resource.SchemaReq
 			"signal_to_metrics_yaml": schema.StringAttribute{
 				Description: "The signal-to-metrics rule definition in YAML format. The YAML must declare `kind: Dash0SignalToMetrics`, an explicit `spec.enabled`, `spec.match` (the source signal and its filters), and `spec.output` (the metric name and interval). " +
 					"`spec.targetDatasetMode: original` is the default and is treated as equal to an omitted field. " +
+					"For a gauge output, `spec.output.gaugeAggregation` (`avg`, `sum`, `min`, `max` or `last`) sets how gauges are merged; `last` is the default and is treated as equal to an omitted field. " +
 					"The `dash0.com/folder-path` and `dash0.com/sharing` metadata annotations are supported, and changes to them trigger a resource update. " +
 					"Dash0 does not return them for signal-to-metrics rules yet, so a change made outside Terraform is detected only once it does, and `dash0.com/sharing` has no effect on access for this resource type. " +
 					"The other server-managed `metadata.labels` and `metadata.annotations` are ignored, and any other label (such as `custom`) or annotation is rejected, because the Dash0 API would drop it.",
@@ -139,9 +140,12 @@ func (r *SignalToMetricsResource) Schema(_ context.Context, _ resource.SchemaReq
 // ignore would also absorb that, but it would hide a real out-of-band change
 // to `alternative` or `both`, which routes the metric to another dataset.
 //
+// spec.output.gaugeAggregation: last is normalized away for the same reason.
+//
 // A document that does not parse is returned unchanged, so the comparison
 // fails on it the same way it would without normalization.
 func normalizeSignalToMetricsDefaults(document string) string {
+	document = normalizeGaugeAggregationDefault(document, "spec", "output")
 	var parsed map[string]interface{}
 	if err := yaml.Unmarshal([]byte(document), &parsed); err != nil {
 		return document

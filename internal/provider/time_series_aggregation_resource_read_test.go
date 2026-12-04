@@ -185,6 +185,176 @@ spec:
 			expectYamlUpdated: true,
 			why:               "a real spec change must be reflected in state",
 		},
+		{
+			name: "keep_entity, gaugeAggregation omitted, server returns last - equivalent",
+			stateYaml: `kind: Dash0TimeSeriesAggregation
+metadata:
+  name: rollup
+spec:
+  enabled: true
+  attributeModifications:
+    - kind: keep_entity
+      spec:
+        entities:
+          - k8s.deployment
+          - k8s.pod
+  match:
+    metricNameMatcher:
+      operator: is
+      value: k8s.pod.cpu.usage
+  sample:
+    interval: 5m
+`,
+			apiResponse:       `{"kind":"Dash0TimeSeriesAggregation","metadata":{"name":"rollup"},"spec":{"enabled":true,"gaugeAggregation":"last","attributeModifications":[{"kind":"keep_entity","spec":{"entities":["k8s.deployment","k8s.pod"]}}],"match":{"metricNameMatcher":{"operator":"is","value":"k8s.pod.cpu.usage"}},"sample":{"interval":"5m"}}}`,
+			expectYamlUpdated: false,
+			why:               "`last` is the server default, so an omitted gaugeAggregation must not cause a perpetual diff",
+		},
+		{
+			name: "keep_entity, gaugeAggregation omitted, server omits it - equivalent",
+			stateYaml: `kind: Dash0TimeSeriesAggregation
+metadata:
+  name: rollup
+spec:
+  enabled: true
+  attributeModifications:
+    - kind: keep_entity
+      spec:
+        entities:
+          - k8s.deployment
+          - k8s.pod
+  match:
+    metricNameMatcher:
+      operator: is
+      value: k8s.pod.cpu.usage
+  sample:
+    interval: 5m
+`,
+			apiResponse:       `{"kind":"Dash0TimeSeriesAggregation","metadata":{"name":"rollup"},"spec":{"enabled":true,"attributeModifications":[{"kind":"keep_entity","spec":{"entities":["k8s.deployment","k8s.pod"]}}],"match":{"metricNameMatcher":{"operator":"is","value":"k8s.pod.cpu.usage"}},"sample":{"interval":"5m"}}}`,
+			expectYamlUpdated: false,
+			why:               "an omitted gaugeAggregation echoed as absent is equivalent",
+		},
+		{
+			name: "keep_entity, entities returned in a different order - equivalent",
+			stateYaml: `kind: Dash0TimeSeriesAggregation
+metadata:
+  name: rollup
+spec:
+  enabled: true
+  attributeModifications:
+    - kind: keep_entity
+      spec:
+        entities:
+          - k8s.deployment
+          - k8s.pod
+  match:
+    metricNameMatcher:
+      operator: is
+      value: k8s.pod.cpu.usage
+  sample:
+    interval: 5m
+`,
+			apiResponse:       `{"kind":"Dash0TimeSeriesAggregation","metadata":{"name":"rollup"},"spec":{"enabled":true,"attributeModifications":[{"kind":"keep_entity","spec":{"entities":["k8s.pod","k8s.deployment"]}}],"match":{"metricNameMatcher":{"operator":"is","value":"k8s.pod.cpu.usage"}},"sample":{"interval":"5m"}}}`,
+			expectYamlUpdated: false,
+			why:               "the order of entity types is not meaningful and must not cause a diff",
+		},
+		{
+			name: "keep_entity, entity changed out of band - drift",
+			stateYaml: `kind: Dash0TimeSeriesAggregation
+metadata:
+  name: rollup
+spec:
+  enabled: true
+  attributeModifications:
+    - kind: keep_entity
+      spec:
+        entities:
+          - k8s.deployment
+          - k8s.pod
+  match:
+    metricNameMatcher:
+      operator: is
+      value: k8s.pod.cpu.usage
+  sample:
+    interval: 5m
+`,
+			apiResponse:       `{"kind":"Dash0TimeSeriesAggregation","metadata":{"name":"rollup"},"spec":{"enabled":true,"attributeModifications":[{"kind":"keep_entity","spec":{"entities":["k8s.pod"]}}],"match":{"metricNameMatcher":{"operator":"is","value":"k8s.pod.cpu.usage"}},"sample":{"interval":"5m"}}}`,
+			expectYamlUpdated: true,
+			why:               "a removed entity type is a real change",
+		},
+		{
+			name: "gaugeAggregation omitted, changed to sum out of band - drift",
+			stateYaml: `kind: Dash0TimeSeriesAggregation
+metadata:
+  name: rollup
+spec:
+  enabled: true
+  attributeModifications:
+    - kind: keep_entity
+      spec:
+        entities:
+          - k8s.deployment
+          - k8s.pod
+  match:
+    metricNameMatcher:
+      operator: is
+      value: k8s.pod.cpu.usage
+  sample:
+    interval: 5m
+`,
+			apiResponse:       `{"kind":"Dash0TimeSeriesAggregation","metadata":{"name":"rollup"},"spec":{"enabled":true,"gaugeAggregation":"sum","attributeModifications":[{"kind":"keep_entity","spec":{"entities":["k8s.deployment","k8s.pod"]}}],"match":{"metricNameMatcher":{"operator":"is","value":"k8s.pod.cpu.usage"}},"sample":{"interval":"5m"}}}`,
+			expectYamlUpdated: true,
+			why:               "only `last` is the default; any other value is real drift",
+		},
+		{
+			name: "gaugeAggregation declared as avg, server returns avg - equivalent",
+			stateYaml: `kind: Dash0TimeSeriesAggregation
+metadata:
+  name: rollup
+spec:
+  enabled: true
+  gaugeAggregation: avg
+  attributeModifications:
+    - kind: keep_entity
+      spec:
+        entities:
+          - k8s.deployment
+          - k8s.pod
+  match:
+    metricNameMatcher:
+      operator: is
+      value: k8s.pod.cpu.usage
+  sample:
+    interval: 5m
+`,
+			apiResponse:       `{"kind":"Dash0TimeSeriesAggregation","metadata":{"name":"rollup"},"spec":{"enabled":true,"gaugeAggregation":"avg","attributeModifications":[{"kind":"keep_entity","spec":{"entities":["k8s.deployment","k8s.pod"]}}],"match":{"metricNameMatcher":{"operator":"is","value":"k8s.pod.cpu.usage"}},"sample":{"interval":"5m"}}}`,
+			expectYamlUpdated: false,
+			why:               "a declared gaugeAggregation that matches must not cause a diff",
+		},
+		{
+			name: "gaugeAggregation declared as avg, server returns last - drift",
+			stateYaml: `kind: Dash0TimeSeriesAggregation
+metadata:
+  name: rollup
+spec:
+  enabled: true
+  gaugeAggregation: avg
+  attributeModifications:
+    - kind: keep_entity
+      spec:
+        entities:
+          - k8s.deployment
+          - k8s.pod
+  match:
+    metricNameMatcher:
+      operator: is
+      value: k8s.pod.cpu.usage
+  sample:
+    interval: 5m
+`,
+			apiResponse:       `{"kind":"Dash0TimeSeriesAggregation","metadata":{"name":"rollup"},"spec":{"enabled":true,"gaugeAggregation":"last","attributeModifications":[{"kind":"keep_entity","spec":{"entities":["k8s.deployment","k8s.pod"]}}],"match":{"metricNameMatcher":{"operator":"is","value":"k8s.pod.cpu.usage"}},"sample":{"interval":"5m"}}}`,
+			expectYamlUpdated: true,
+			why:               "a declared non-default gaugeAggregation must keep participating in drift detection",
+		},
 	}
 
 	for _, tc := range tests {
