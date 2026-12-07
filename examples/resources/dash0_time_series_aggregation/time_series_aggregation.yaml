@@ -21,3 +21,9 @@ spec:
         keyMatcher:
           operator: is
           value: url.path
+    # Drop every resource attribute of the pod entity, so the series of all
+    # pods behind the same workload roll up into one.
+    - kind: drop_entity
+      spec:
+        entities:
+          - k8s.pod

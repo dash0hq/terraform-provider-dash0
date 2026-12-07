@@ -2,9 +2,13 @@ package provider
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,6 +26,39 @@ type testTimeSeriesAggregationClient struct {
 
 func (c *testTimeSeriesAggregationClient) GetTimeSeriesAggregation(_ context.Context, _, _ string) (string, error) {
 	return c.getResponse, c.getError
+}
+
+// tsaEntityYaml is a configuration with a keep_entity modification and no
+// gaugeAggregation, the base of the entity and gaugeAggregation drift cases.
+const tsaEntityYaml = `kind: Dash0TimeSeriesAggregation
+metadata:
+  name: rollup
+spec:
+  enabled: true
+  attributeModifications:
+    - kind: keep_entity
+      spec:
+        entities:
+          - k8s.deployment
+          - k8s.pod
+  match:
+    metricNameMatcher:
+      operator: is
+      value: k8s.pod.cpu.usage
+  sample:
+    interval: 5m
+`
+
+// tsaEntityResponse is the API document for tsaEntityYaml with the given
+// JSON-encoded entity list and gaugeAggregation ("" leaves the field out).
+func tsaEntityResponse(entities, gaugeAggregation string) string {
+	gauge := ""
+	if gaugeAggregation != "" {
+		gauge = `,"gaugeAggregation":"` + gaugeAggregation + `"`
+	}
+	return `{"kind":"Dash0TimeSeriesAggregation","metadata":{"name":"rollup"},"spec":{"enabled":true` + gauge +
+		`,"attributeModifications":[{"kind":"keep_entity","spec":{"entities":[` + entities +
+		`]}}],"match":{"metricNameMatcher":{"operator":"is","value":"k8s.pod.cpu.usage"}},"sample":{"interval":"5m"}}}`
 }
 
 // TestTimeSeriesAggregationResource_ReadWithDiffs is the drift-detection table.
@@ -185,6 +222,48 @@ spec:
 			expectYamlUpdated: true,
 			why:               "a real spec change must be reflected in state",
 		},
+		{
+			name:              "keep_entity, gaugeAggregation omitted, server returns last - equivalent",
+			stateYaml:         tsaEntityYaml,
+			apiResponse:       tsaEntityResponse(`"k8s.deployment","k8s.pod"`, "last"),
+			expectYamlUpdated: false,
+			why:               "last is the server default, so an omitted gaugeAggregation must not cause a perpetual diff",
+		},
+		{
+			name:              "gaugeAggregation declared as last, server omits it - equivalent",
+			stateYaml:         strings.Replace(tsaEntityYaml, "  enabled: true\n", "  enabled: true\n  gaugeAggregation: last\n", 1),
+			apiResponse:       tsaEntityResponse(`"k8s.deployment","k8s.pod"`, ""),
+			expectYamlUpdated: false,
+			why:               "an explicit last equals the omitted default",
+		},
+		{
+			name:              "keep_entity, entities returned in a different order - equivalent",
+			stateYaml:         tsaEntityYaml,
+			apiResponse:       tsaEntityResponse(`"k8s.pod","k8s.deployment"`, ""),
+			expectYamlUpdated: false,
+			why:               "the order of entity types is not meaningful and must not cause a diff",
+		},
+		{
+			name:              "keep_entity, entity changed out of band - drift",
+			stateYaml:         tsaEntityYaml,
+			apiResponse:       tsaEntityResponse(`"k8s.pod"`, ""),
+			expectYamlUpdated: true,
+			why:               "a removed entity type is a real change",
+		},
+		{
+			name:              "gaugeAggregation omitted, changed to sum out of band - drift",
+			stateYaml:         tsaEntityYaml,
+			apiResponse:       tsaEntityResponse(`"k8s.deployment","k8s.pod"`, "sum"),
+			expectYamlUpdated: true,
+			why:               "only last is the default; any other value is real drift",
+		},
+		{
+			name:              "gaugeAggregation declared as avg, server returns last - drift",
+			stateYaml:         strings.Replace(tsaEntityYaml, "  enabled: true\n", "  enabled: true\n  gaugeAggregation: avg\n", 1),
+			apiResponse:       tsaEntityResponse(`"k8s.deployment","k8s.pod"`, "last"),
+			expectYamlUpdated: true,
+			why:               "a declared non-default gaugeAggregation must keep participating in drift detection",
+		},
 	}
 
 	for _, tc := range tests {
@@ -232,4 +311,44 @@ func TestTimeSeriesAggregation_ConditionallyIgnoredFieldsAreResourceScoped(t *te
 			"sends a value for it, so ignoring it would let an unrelated apply silently disable an "+
 			"aggregation someone enabled outside Terraform")
 	assert.Len(t, timeSeriesAggregationConditionallyIgnoredFields, len(converter.ConditionallyIgnoredFields)+1)
+}
+
+// TestTimeSeriesAggregationResource_PlanModifierNormalizesGaugeAggregation pins
+// the plan side of the gaugeAggregation normalization: after an import the
+// state holds the API document verbatim, and the plan modifier is what
+// compares it with the configuration.
+func TestTimeSeriesAggregationResource_PlanModifierNormalizesGaugeAggregation(t *testing.T) {
+	r := &TimeSeriesAggregationResource{}
+	schemaResp := &resource.SchemaResponse{}
+	r.Schema(context.Background(), resource.SchemaRequest{}, schemaResp)
+	modifiers := schemaResp.Schema.Attributes["time_series_aggregation_yaml"].(schema.StringAttribute).PlanModifiers
+	require.Len(t, modifiers, 1)
+
+	withLast := strings.Replace(tsaEntityYaml, "  enabled: true\n", "  enabled: true\n  gaugeAggregation: last\n", 1)
+	for _, tc := range []struct {
+		name      string
+		config    string
+		stateYaml string
+		keepState bool
+	}{
+		{"config omits it, state has last", tsaEntityYaml, tsaEntityResponse(`"k8s.deployment","k8s.pod"`, "last"), true},
+		{"config has last, state omits it", withLast, tsaEntityResponse(`"k8s.deployment","k8s.pod"`, ""), true},
+		{"config omits it, state has sum", tsaEntityYaml, tsaEntityResponse(`"k8s.deployment","k8s.pod"`, "sum"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := planmodifier.StringRequest{
+				ConfigValue: types.StringValue(tc.config),
+				StateValue:  types.StringValue(tc.stateYaml),
+				PlanValue:   types.StringValue(tc.config),
+			}
+			resp := &planmodifier.StringResponse{PlanValue: req.PlanValue}
+			modifiers[0].PlanModifyString(context.Background(), req, resp)
+
+			if tc.keepState {
+				assert.Equal(t, tc.stateYaml, resp.PlanValue.ValueString(), "an equivalent state must suppress the diff")
+			} else {
+				assert.Equal(t, tc.config, resp.PlanValue.ValueString(), "a real difference must reach the plan")
+			}
+		})
+	}
 }
