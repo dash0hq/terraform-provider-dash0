@@ -7,7 +7,6 @@ description: |-
   ~> Note: Every time series aggregation API call requires the organization-admin role. A token without it is rejected with a 403 naming the missing role.
   Origins are unique per organization, while each aggregation belongs to exactly one dataset. Applying the same document to a second dataset under the same origin is rejected by the API. Terraform is structurally safe here because every resource instance generates its own random tf_-prefixed origin, but note that dataset is RequiresReplace: changing it destroys the aggregation and re-creates it under a new origin.
   ~> Note: spec.enabled is required. The provider always sends a value for it, so an omitted field would silently create a disabled aggregation and later switch off one enabled elsewhere.
-  Resource-level attribute aggregation (spec.attributeModifications[].spec.context: resource) is not supported by the Dash0 web app today. The provider passes the value through unvalidated, matching the Dash0 CLI, so it may be accepted by the API but not reflected in the UI.
 ---
 
 # dash0_time_series_aggregation (Resource)
@@ -19,8 +18,6 @@ Manages a Dash0 Time Series Aggregation. Time series aggregations roll up raw me
 Origins are unique per organization, while each aggregation belongs to exactly one dataset. Applying the same document to a second dataset under the same origin is rejected by the API. Terraform is structurally safe here because every resource instance generates its own random `tf_`-prefixed origin, but note that `dataset` is `RequiresReplace`: changing it destroys the aggregation and re-creates it under a new origin.
 
 ~> **Note:** `spec.enabled` is required. The provider always sends a value for it, so an omitted field would silently create a disabled aggregation and later switch off one enabled elsewhere.
-
-Resource-level attribute aggregation (`spec.attributeModifications[].spec.context: resource`) is not supported by the Dash0 web app today. The provider passes the value through unvalidated, matching the Dash0 CLI, so it may be accepted by the API but not reflected in the UI.
 
 ## Example Usage
 
@@ -36,7 +33,7 @@ resource "dash0_time_series_aggregation" "http_server_request_duration" {
 
 ### Required
 
-- `time_series_aggregation_yaml` (String) The time series aggregation definition in YAML format. The YAML must declare `kind: Dash0TimeSeriesAggregation`, an explicit `spec.enabled`, and a `spec` describing which metrics to match and how to aggregate them. `spec.priority` is defaulted by the server (to `2`) and is excluded from drift detection when omitted from the configuration. `spec.gaugeAggregation` (`avg`, `sum`, `min`, `max` or `last`) sets how gauges are merged; `last` is the default and is treated as equal to an omitted field. `spec.attributeModifications[]` accepts `keep_attributes` and `drop_attributes` (optionally scoped with `spec.context`), and `keep_entity` and `drop_entity` with `spec.entities`, a list of OpenTelemetry entity types such as `k8s.pod`. The order of list items does not cause a diff. `metadata.labels.custom` holds your own labels and is covered by drift detection. The other `metadata.labels` keys are server-managed and ignored.
+- `time_series_aggregation_yaml` (String) The time series aggregation definition in YAML format. The YAML must declare `kind: Dash0TimeSeriesAggregation`, an explicit `spec.enabled`, and a `spec` describing which metrics to match and how to aggregate them. `spec.priority` is defaulted by the server (to `2`) and is excluded from drift detection when omitted from the configuration. `spec.gaugeAggregation` (`avg`, `sum`, `min`, `max` or `last`) sets how gauges are merged; `last` is the default and is treated as equal to an omitted field. `spec.attributeModifications[]` accepts `keep_attributes` and `drop_attributes`, scoped with `spec.attributeModifications[].spec.context` (`resource`, `scope` or `datapoint`; when omitted, the modification applies to all three contexts), and `keep_entity` and `drop_entity` with `spec.attributeModifications[].spec.entities`, a list of OpenTelemetry entity types such as `k8s.pod`. The order of list items does not cause a diff. `metadata.labels.custom` holds your own labels and is covered by drift detection. The other `metadata.labels` keys are server-managed and ignored.
 
 ### Optional
 

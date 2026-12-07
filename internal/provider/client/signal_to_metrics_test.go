@@ -154,6 +154,26 @@ func TestCreateSignalToMetrics_PassesSpecThrough(t *testing.T) {
 	assert.JSONEq(t, spec, string(sentSpec), "an explicit enabled: false and every output option must reach the wire")
 }
 
+// TestCreateSignalToMetrics_SendsGaugeAggregation pins that the typed round
+// trip keeps spec.output.gaugeAggregation for a gauge output.
+func TestCreateSignalToMetrics_SendsGaugeAggregation(t *testing.T) {
+	const ruleJSON = `{"kind": "Dash0SignalToMetrics", "metadata": {"name": "queue-depth"}, "spec": {
+		"enabled": true,
+		"match": {"signal": "logs", "filters": []},
+		"output": {"name": "queue_depth", "interval": "60s", "type": "gauge", "value": "1", "gaugeAggregation": "max"}
+	}}`
+
+	c, recorded := newTSATestClient(t, echoSignalToMetricsHandler)
+
+	require.NoError(t, c.CreateSignalToMetrics(t.Context(), "tf_abc", ruleJSON, "production"))
+
+	require.Len(t, *recorded, 1)
+	var sent map[string]interface{}
+	require.NoError(t, json.Unmarshal((*recorded)[0].body, &sent))
+	output := sent["spec"].(map[string]interface{})["output"].(map[string]interface{})
+	assert.Equal(t, "max", output["gaugeAggregation"])
+}
+
 func TestCreateSignalToMetrics_MalformedJSONDoesNotIssueRequest(t *testing.T) {
 	var calls atomic.Int32
 	c, _ := newTSATestClient(t, func(w http.ResponseWriter, r *http.Request) {

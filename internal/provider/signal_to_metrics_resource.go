@@ -145,21 +145,10 @@ func (r *SignalToMetricsResource) Schema(_ context.Context, _ resource.SchemaReq
 // A document that does not parse is returned unchanged, so the comparison
 // fails on it the same way it would without normalization.
 func normalizeSignalToMetricsDefaults(document string) string {
-	document = normalizeGaugeAggregationDefault(document, "spec", "output")
-	var parsed map[string]interface{}
-	if err := yaml.Unmarshal([]byte(document), &parsed); err != nil {
-		return document
-	}
-	spec, ok := parsed["spec"].(map[string]interface{})
-	if !ok || spec["targetDatasetMode"] != string(dash0.SignalToMetricsTargetDatasetModeOriginal) {
-		return document
-	}
-	delete(spec, "targetDatasetMode")
-	normalized, err := yaml.Marshal(parsed)
-	if err != nil {
-		return document
-	}
-	return string(normalized)
+	return converter.DropDefaultValues(document, map[string]string{
+		"spec.targetDatasetMode":       string(dash0.SignalToMetricsTargetDatasetModeOriginal),
+		"spec.output.gaugeAggregation": string(dash0.TimeSeriesAggregationGaugeAggregationLast),
+	})
 }
 
 // ValidateConfig runs plan-time validation for signal_to_metrics_yaml so users

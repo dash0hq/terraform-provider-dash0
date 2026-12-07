@@ -44,42 +44,19 @@ var timeSeriesAggregationConditionallyIgnoredFields = append(
 	"spec.priority", // server default: 2; a *int with omitempty, so genuinely omittable
 )
 
-// normalizeGaugeAggregationDefault removes the gaugeAggregation key at the given
-// path when it is `last`, the value the server applies when the field is absent.
-// Used on both sides of a drift comparison, never on the stored value, so an
-// omitted field and an explicit `last` compare equal while an out-of-band
-// change to another value is still reported. A document that does not parse,
-// or has no `last` at that path, is returned unchanged.
-func normalizeGaugeAggregationDefault(document string, path ...string) string {
-	var parsed map[string]interface{}
-	if err := yaml.Unmarshal([]byte(document), &parsed); err != nil {
-		return document
-	}
-	parent := parsed
-	for _, key := range path {
-		next, ok := parent[key].(map[string]interface{})
-		if !ok {
-			return document
-		}
-		parent = next
-	}
-	if parent["gaugeAggregation"] != string(dash0.TimeSeriesAggregationGaugeAggregationLast) {
-		return document
-	}
-	delete(parent, "gaugeAggregation")
-	normalized, err := yaml.Marshal(parsed)
-	if err != nil {
-		return document
-	}
-	return string(normalized)
+// timeSeriesAggregationDefaults are server defaults that compare equal to an
+// omitted field. Unlike a conditional ignore, an out-of-band change to another
+// value is still reported.
+var timeSeriesAggregationDefaults = map[string]string{
+	"spec.gaugeAggregation": string(dash0.TimeSeriesAggregationGaugeAggregationLast),
 }
 
 // timeSeriesAggregationYAMLEquivalent is CustomLabelsYAMLEquivalent with
 // spec.gaugeAggregation: last treated as equal to an omitted field.
 func timeSeriesAggregationYAMLEquivalent(yamlA, yamlB string, additionalIgnoredFields []string) (bool, error) {
 	return converter.CustomLabelsYAMLEquivalent(
-		normalizeGaugeAggregationDefault(yamlA, "spec"),
-		normalizeGaugeAggregationDefault(yamlB, "spec"),
+		converter.DropDefaultValues(yamlA, timeSeriesAggregationDefaults),
+		converter.DropDefaultValues(yamlB, timeSeriesAggregationDefaults),
 		additionalIgnoredFields,
 	)
 }
@@ -151,10 +128,7 @@ func (r *TimeSeriesAggregationResource) Schema(_ context.Context, _ resource.Sch
 			"`tf_`-prefixed origin, but note that `dataset` is `RequiresReplace`: changing it destroys the " +
 			"aggregation and re-creates it under a new origin.\n\n" +
 			"~> **Note:** `spec.enabled` is required. The provider always sends a value for it, so an " +
-			"omitted field would silently create a disabled aggregation and later switch off one enabled elsewhere.\n\n" +
-			"Resource-level attribute aggregation (`spec.attributeModifications[].spec.context: resource`) is " +
-			"not supported by the Dash0 web app today. The provider passes the value through unvalidated, " +
-			"matching the Dash0 CLI, so it may be accepted by the API but not reflected in the UI.",
+			"omitted field would silently create a disabled aggregation and later switch off one enabled elsewhere.",
 		Attributes: map[string]schema.Attribute{
 			"origin": schema.StringAttribute{
 				Description: "A unique identifier for the time series aggregation, automatically generated on creation. Used to reference the aggregation for updates, reads, deletes, and imports. Origins are unique per organization.",
@@ -183,7 +157,7 @@ func (r *TimeSeriesAggregationResource) Schema(_ context.Context, _ resource.Sch
 				Description: "The time series aggregation definition in YAML format. The YAML must declare `kind: Dash0TimeSeriesAggregation`, an explicit `spec.enabled`, and a `spec` describing which metrics to match and how to aggregate them. " +
 					"`spec.priority` is defaulted by the server (to `2`) and is excluded from drift detection when omitted from the configuration. " +
 					"`spec.gaugeAggregation` (`avg`, `sum`, `min`, `max` or `last`) sets how gauges are merged; `last` is the default and is treated as equal to an omitted field. " +
-					"`spec.attributeModifications[]` accepts `keep_attributes` and `drop_attributes` (optionally scoped with `spec.context`), and `keep_entity` and `drop_entity` with `spec.entities`, a list of OpenTelemetry entity types such as `k8s.pod`. The order of list items does not cause a diff. " +
+					"`spec.attributeModifications[]` accepts `keep_attributes` and `drop_attributes`, scoped with `spec.attributeModifications[].spec.context` (`resource`, `scope` or `datapoint`; when omitted, the modification applies to all three contexts), and `keep_entity` and `drop_entity` with `spec.attributeModifications[].spec.entities`, a list of OpenTelemetry entity types such as `k8s.pod`. The order of list items does not cause a diff. " +
 					"`metadata.labels.custom` holds your own labels and is covered by drift detection. The other `metadata.labels` keys are server-managed and ignored.",
 				Required: true,
 				PlanModifiers: []planmodifier.String{

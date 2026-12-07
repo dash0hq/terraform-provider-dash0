@@ -21,10 +21,9 @@ spec:
         keyMatcher:
           operator: is
           value: url.path
-    # Keep only the resource attributes of these OpenTelemetry entity types,
-    # rolling the series up from pods to deployments.
-    - kind: keep_entity
+    # Drop every resource attribute of the pod entity, so the series of all
+    # pods behind the same workload roll up into one.
+    - kind: drop_entity
       spec:
         entities:
-          - k8s.namespace
-          - k8s.deployment
+          - k8s.pod
