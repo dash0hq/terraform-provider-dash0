@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 <!-- next version -->
 
+## 1.26.0
+
+
+### Enhancements
+
+
+- `time_series_aggregations`: `dash0_time_series_aggregation` supports entity-based attribute modifications and `gaugeAggregation`, and `dash0_signal_to_metrics` supports `gaugeAggregation` for gauge outputs. (#236)
+  `spec.attributeModifications[]` accepts `keep_entity` and `drop_entity` with `spec.attributeModifications[].spec.entities`, such as `k8s.pod` or `k8s.deployment`.
+  `keep_attributes` and `drop_attributes` accept `spec.attributeModifications[].spec.context: resource`; when `context` is omitted, a modification applies to all three contexts (`resource`, `scope` and `datapoint`).
+  `spec.gaugeAggregation` on time series aggregations and `spec.output.gaugeAggregation` on signal-to-metrics rules set how gauges are merged: `avg`, `sum`, `min`, `max` or `last`.
+  `last` is the default and an omitted field shows no change in the plan.
+  
+
 ## 1.25.0
 
 
