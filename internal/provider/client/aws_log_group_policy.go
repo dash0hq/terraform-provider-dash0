@@ -1,7 +1,6 @@
 package client
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,29 +12,30 @@ import (
 )
 
 // GetAwsLogGroupPolicy returns the log-group instrumentation policy of the AWS
-// integration as JSON, with labels and annotations stripped, plus its
-// dash0.com/origin label ("" when absent) and whether it is a deletion
-// tombstone. An integration that never had a policy returns a not-found error.
-func (c *dash0Client) GetAwsLogGroupPolicy(ctx context.Context, integrationID string) (string, string, bool, error) {
+// integration as JSON, with labels and annotations stripped except a
+// dash0.com/deleted-at annotation, plus its dash0.com/origin label ("" when
+// absent). An integration that never had a policy returns a not-found error.
+func (c *dash0Client) GetAwsLogGroupPolicy(ctx context.Context, integrationID string) (string, string, error) {
 	policy, err := c.inner.GetAwsLogGroupInstrumentationPolicy(ctx, integrationID)
 	if err != nil {
-		return "", "", false, err
+		return "", "", err
 	}
 	tflog.Debug(ctx, fmt.Sprintf("AWS log-group policy retrieved for integration: %s", integrationID))
 
 	origin := dash0.GetAwsLogGroupInstrumentationPolicyOrigin(policy)
-	deleted := dash0.IsAwsLogGroupInstrumentationPolicyDeleted(policy)
-	dash0.StripAwsLogGroupInstrumentationPolicyServerFields(policy)
-	policy.Metadata = dash0.AwsLogGroupPolicyMetadata{}
-	if policy.Spec.OnNoLongerMatching == nil {
-		keep := dash0.AwsLogGroupPolicyDispositionKeep
-		policy.Spec.OnNoLongerMatching = &keep
+	// Kept so that a soft-deleted policy is still recognized as gone.
+	var deletedAt *dash0.AwsLogGroupPolicyAnnotations
+	if dash0.IsAwsLogGroupInstrumentationPolicyDeleted(policy) {
+		deletedAt = &dash0.AwsLogGroupPolicyAnnotations{Dash0ComdeletedAt: policy.Metadata.Annotations.Dash0ComdeletedAt}
 	}
+	dash0.StripAwsLogGroupInstrumentationPolicyServerFields(policy)
+	policy.Metadata.Labels = nil
+	policy.Metadata.Annotations = deletedAt
 	policyJSON, err := marshalToJSON(policy)
 	if err != nil {
-		return "", "", false, err
+		return "", "", err
 	}
-	return policyJSON, origin, deleted, nil
+	return policyJSON, origin, nil
 }
 
 // UpdateAwsLogGroupPolicy creates or replaces the policy of the AWS
@@ -71,16 +71,7 @@ func ParseAwsLogGroupPolicy(policyJSON string) (*dash0.AwsLogGroupInstrumentatio
 		return nil, errors.New("spec.rules is required; use an empty list for a policy that matches no log group")
 	}
 
-	// metadata stays lenient: Dash0 manages it and the provider ignores it.
-	var raw struct {
-		Spec json.RawMessage `json:"spec"`
-	}
-	if err := json.Unmarshal([]byte(policyJSON), &raw); err != nil {
-		return nil, fmt.Errorf("error parsing AWS log-group policy JSON: %w", err)
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw.Spec))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&dash0.AwsLogGroupPolicySpec{}); err != nil {
+	if err := decodeSpecStrict(policyJSON, &dash0.AwsLogGroupPolicySpec{}); err != nil {
 		return nil, fmt.Errorf("invalid AWS log-group policy spec: %w", err)
 	}
 

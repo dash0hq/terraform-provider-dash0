@@ -6,16 +6,19 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
-
-	dash0 "github.com/dash0hq/dash0-api-client-go"
+	"github.com/stretchr/testify/require"
 )
 
 const (
-	awsLogPolicyTestOrigin = "tf_11111111-2222-3333-4444-555555555555"
+	awsLogPolicyTestIntegrationID = "6f1c2b9e-3d4a-4e5f-8a7b-9c0d1e2f3a4b"
+	awsLogPolicyTestOrigin        = "tf_11111111-2222-3333-4444-555555555555"
 	// onNoLongerMatching is omitted on purpose: the API returns it as keep.
 	awsLogPolicyTestYaml = `apiVersion: dash0.com/v1alpha1
 kind: Dash0AwsLogGroupInstrumentationPolicy
@@ -32,9 +35,11 @@ spec:
 		`"spec":{"onNoLongerMatching":"keep","rules":[{"conditions":[` +
 		`{"key":"dash0.cloud.tags.team","operator":"is_one_of","values":["checkout","payments"]},` +
 		`{"key":"dash0.cloud.tags.env","operator":"is","value":"production"}]}]}}`
+	awsLogPolicyAPIJSONWithoutDefault = `{"apiVersion":"dash0.com/v1alpha1","kind":"Dash0AwsLogGroupInstrumentationPolicy","metadata":{},` +
+		`"spec":{"rules":[{"conditions":[` +
+		`{"key":"dash0.cloud.tags.team","operator":"is_one_of","values":["checkout","payments"]},` +
+		`{"key":"dash0.cloud.tags.env","operator":"is","value":"production"}]}]}}`
 )
-
-var errConflict = &dash0.APIError{StatusCode: 409, Status: "409 Conflict"}
 
 func awsLogPolicyTestSchema() resource.SchemaResponse {
 	var resp resource.SchemaResponse
@@ -85,13 +90,13 @@ func TestAwsLogGroupPolicyResource_ValidateConfig(t *testing.T) {
 		return resp
 	}
 
-	assert.False(t, validate(awsScrapeTestIntegrationID, "remove", awsLogPolicyTestYaml).Diagnostics.HasError())
+	assert.False(t, validate(awsLogPolicyTestIntegrationID, "remove", awsLogPolicyTestYaml).Diagnostics.HasError())
 
 	for name, tc := range map[string]struct{ id, disposition, yaml, want string }{
 		"bad id":          {"not-a-uuid", "keep", awsLogPolicyTestYaml, "Invalid integration_id"},
-		"bad disposition": {awsScrapeTestIntegrationID, "delete", awsLogPolicyTestYaml, "Invalid deletion_disposition"},
-		"missing rules":   {awsScrapeTestIntegrationID, "keep", "apiVersion: dash0.com/v1alpha1\nkind: Dash0AwsLogGroupInstrumentationPolicy\nspec:\n  rule: []\n", "Invalid AWS log-group policy"},
-		"bad operator":    {awsScrapeTestIntegrationID, "keep", strings.Replace(awsLogPolicyTestYaml, "operator: is\n", "operator: matches\n", 1) + "\n", "Invalid AWS log-group policy"},
+		"bad disposition": {awsLogPolicyTestIntegrationID, "delete", awsLogPolicyTestYaml, "Invalid deletion_disposition"},
+		"missing rules":   {awsLogPolicyTestIntegrationID, "keep", "apiVersion: dash0.com/v1alpha1\nkind: Dash0AwsLogGroupInstrumentationPolicy\nspec:\n  rule: []\n", "Invalid AWS log-group policy"},
+		"bad operator":    {awsLogPolicyTestIntegrationID, "keep", strings.Replace(awsLogPolicyTestYaml, "operator: is\n", "operator: matches\n", 1) + "\n", "Invalid AWS log-group policy"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := validate(tc.id, tc.disposition, tc.yaml).Diagnostics
@@ -103,12 +108,12 @@ func TestAwsLogGroupPolicyResource_ValidateConfig(t *testing.T) {
 
 func TestAwsLogGroupPolicyResource_Create(t *testing.T) {
 	m := &MockClient{}
-	m.On("UpdateAwsLogGroupPolicy", mock.Anything, awsScrapeTestIntegrationID,
+	m.On("UpdateAwsLogGroupPolicy", mock.Anything, awsLogPolicyTestIntegrationID,
 		mock.MatchedBy(func(o string) bool { return strings.HasPrefix(o, "tf_") }),
 		mock.MatchedBy(func(body string) bool { return strings.Contains(body, `"dash0.cloud.tags.team"`) }),
 	).Return(nil)
 
-	req := resource.CreateRequest{Plan: tfsdk.Plan{Raw: awsLogPolicyRaw(awsScrapeTestIntegrationID, tftypes.UnknownValue, "keep", awsLogPolicyTestYaml), Schema: awsLogPolicyTestSchema().Schema}}
+	req := resource.CreateRequest{Plan: tfsdk.Plan{Raw: awsLogPolicyRaw(awsLogPolicyTestIntegrationID, tftypes.UnknownValue, "keep", awsLogPolicyTestYaml), Schema: awsLogPolicyTestSchema().Schema}}
 	resp := &resource.CreateResponse{State: awsLogPolicyState(nil, nil, nil, nil)}
 	(&AwsLogGroupPolicyResource{client: m}).Create(context.Background(), req, resp)
 
@@ -121,7 +126,7 @@ func TestAwsLogGroupPolicyResource_Create_OwnedElsewhere(t *testing.T) {
 	m := &MockClient{}
 	m.On("UpdateAwsLogGroupPolicy", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(errConflict)
 
-	req := resource.CreateRequest{Plan: tfsdk.Plan{Raw: awsLogPolicyRaw(awsScrapeTestIntegrationID, tftypes.UnknownValue, "keep", awsLogPolicyTestYaml), Schema: awsLogPolicyTestSchema().Schema}}
+	req := resource.CreateRequest{Plan: tfsdk.Plan{Raw: awsLogPolicyRaw(awsLogPolicyTestIntegrationID, tftypes.UnknownValue, "keep", awsLogPolicyTestYaml), Schema: awsLogPolicyTestSchema().Schema}}
 	resp := &resource.CreateResponse{State: awsLogPolicyState(nil, nil, nil, nil)}
 	(&AwsLogGroupPolicyResource{client: m}).Create(context.Background(), req, resp)
 
@@ -134,8 +139,8 @@ func TestAwsLogGroupPolicyResource_Create_OwnedElsewhere(t *testing.T) {
 func TestAwsLogGroupPolicyResource_Update_DispositionOnlyMakesNoAPICall(t *testing.T) {
 	m := &MockClient{}
 	req := resource.UpdateRequest{
-		State: awsLogPolicyState(awsScrapeTestIntegrationID, awsLogPolicyTestOrigin, "keep", awsLogPolicyTestYaml),
-		Plan:  tfsdk.Plan{Raw: awsLogPolicyRaw(awsScrapeTestIntegrationID, awsLogPolicyTestOrigin, "remove", awsLogPolicyTestYaml), Schema: awsLogPolicyTestSchema().Schema},
+		State: awsLogPolicyState(awsLogPolicyTestIntegrationID, awsLogPolicyTestOrigin, "keep", awsLogPolicyTestYaml),
+		Plan:  tfsdk.Plan{Raw: awsLogPolicyRaw(awsLogPolicyTestIntegrationID, awsLogPolicyTestOrigin, "remove", awsLogPolicyTestYaml), Schema: awsLogPolicyTestSchema().Schema},
 	}
 	resp := &resource.UpdateResponse{State: req.State}
 	(&AwsLogGroupPolicyResource{client: m}).Update(context.Background(), req, resp)
@@ -148,11 +153,11 @@ func TestAwsLogGroupPolicyResource_Update_DispositionOnlyMakesNoAPICall(t *testi
 func TestAwsLogGroupPolicyResource_Update_WritesWithStateOrigin(t *testing.T) {
 	newYaml := strings.Replace(awsLogPolicyTestYaml, "production", "staging", 1)
 	m := &MockClient{}
-	m.On("UpdateAwsLogGroupPolicy", mock.Anything, awsScrapeTestIntegrationID, awsLogPolicyTestOrigin, mock.MatchedBy(func(b string) bool { return strings.Contains(b, "staging") })).Return(nil)
+	m.On("UpdateAwsLogGroupPolicy", mock.Anything, awsLogPolicyTestIntegrationID, awsLogPolicyTestOrigin, mock.MatchedBy(func(b string) bool { return strings.Contains(b, "staging") })).Return(nil)
 
 	req := resource.UpdateRequest{
-		State: awsLogPolicyState(awsScrapeTestIntegrationID, awsLogPolicyTestOrigin, "keep", awsLogPolicyTestYaml),
-		Plan:  tfsdk.Plan{Raw: awsLogPolicyRaw(awsScrapeTestIntegrationID, tftypes.UnknownValue, "keep", newYaml), Schema: awsLogPolicyTestSchema().Schema},
+		State: awsLogPolicyState(awsLogPolicyTestIntegrationID, awsLogPolicyTestOrigin, "keep", awsLogPolicyTestYaml),
+		Plan:  tfsdk.Plan{Raw: awsLogPolicyRaw(awsLogPolicyTestIntegrationID, tftypes.UnknownValue, "keep", newYaml), Schema: awsLogPolicyTestSchema().Schema},
 	}
 	resp := &resource.UpdateResponse{State: req.State}
 	(&AwsLogGroupPolicyResource{client: m}).Update(context.Background(), req, resp)
@@ -164,28 +169,34 @@ func TestAwsLogGroupPolicyResource_Update_WritesWithStateOrigin(t *testing.T) {
 func TestAwsLogGroupPolicyResource_Read(t *testing.T) {
 	changedJSON := strings.Replace(awsLogPolicyAPIJSON, "production", "staging", 1)
 	removeJSON := strings.Replace(awsLogPolicyAPIJSON, `"onNoLongerMatching":"keep"`, `"onNoLongerMatching":"remove"`, 1)
+	tombstoneJSON := strings.Replace(awsLogPolicyAPIJSON, `"metadata":{}`, `"metadata":{"annotations":{"dash0.com/deleted-at":"2026-01-01T00:00:00Z"}}`, 1)
 	tests := []struct {
 		name        string
+		stateYAML   string
 		getJSON     string
-		deleted     bool
 		getErr      error
 		wantRemoved bool
 		wantYAML    string
 		wantErr     bool
 	}{
 		{name: "server default for onNoLongerMatching is not drift", getJSON: awsLogPolicyAPIJSON, wantYAML: awsLogPolicyTestYaml},
+		{name: "explicit keep in state matches an API without it", stateYAML: awsLogPolicyTestYaml + "\n  onNoLongerMatching: keep", getJSON: awsLogPolicyAPIJSONWithoutDefault, wantYAML: awsLogPolicyTestYaml + "\n  onNoLongerMatching: keep"},
 		{name: "changed rule is drift", getJSON: changedJSON, wantYAML: changedJSON},
 		{name: "changed onNoLongerMatching is drift", getJSON: removeJSON, wantYAML: removeJSON},
-		{name: "tombstone is removed from state", getJSON: awsLogPolicyAPIJSON, deleted: true, wantRemoved: true},
+		{name: "tombstone is removed from state", getJSON: tombstoneJSON, wantRemoved: true},
 		{name: "not found is removed from state", getErr: errNotFound, wantRemoved: true},
 		{name: "server error surfaces", getErr: errServer, wantErr: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			m := &MockClient{}
-			m.On("GetAwsLogGroupPolicy", mock.Anything, awsScrapeTestIntegrationID).Return(tc.getJSON, awsLogPolicyTestOrigin, tc.deleted, tc.getErr)
+			m.On("GetAwsLogGroupPolicy", mock.Anything, awsLogPolicyTestIntegrationID).Return(tc.getJSON, awsLogPolicyTestOrigin, tc.getErr)
 
-			state := awsLogPolicyState(awsScrapeTestIntegrationID, awsLogPolicyTestOrigin, "keep", awsLogPolicyTestYaml)
+			stateYAML := awsLogPolicyTestYaml
+			if tc.stateYAML != "" {
+				stateYAML = tc.stateYAML
+			}
+			state := awsLogPolicyState(awsLogPolicyTestIntegrationID, awsLogPolicyTestOrigin, "keep", stateYAML)
 			resp := &resource.ReadResponse{State: state}
 			(&AwsLogGroupPolicyResource{client: m}).Read(context.Background(), resource.ReadRequest{State: state}, resp)
 
@@ -198,6 +209,41 @@ func TestAwsLogGroupPolicyResource_Read(t *testing.T) {
 				return
 			}
 			assert.Equal(t, tc.wantYAML, awsLogPolicyModelOf(t, resp.State).AwsLogGroupPolicyYaml.ValueString())
+		})
+	}
+}
+
+// After an import the state holds the API's onNoLongerMatching: keep, which a
+// config that omits the field must not plan to remove.
+func TestAwsLogGroupPolicyResource_PlanModifierTreatsKeepAsDefault(t *testing.T) {
+	modifiers := awsLogPolicyTestSchema().Schema.Attributes["aws_log_group_policy_yaml"].(schema.StringAttribute).PlanModifiers
+	require.Len(t, modifiers, 1)
+
+	removeJSON := strings.Replace(awsLogPolicyAPIJSON, `"onNoLongerMatching":"keep"`, `"onNoLongerMatching":"remove"`, 1)
+	for _, tc := range []struct {
+		name, state, config string
+		wantUpdate          bool
+	}{
+		{"imported keep, config omits it", awsLogPolicyAPIJSON, awsLogPolicyTestYaml, false},
+		{"config sets keep, state omits it", awsLogPolicyTestYaml, awsLogPolicyTestYaml + "\n  onNoLongerMatching: keep", false},
+		{"imported remove, config omits it", removeJSON, awsLogPolicyTestYaml, true},
+		{"rule without conditions matches the API's empty list", strings.Replace(awsLogPolicyAPIJSON, `"rules":[`, `"rules":[{"conditions":[]},`, 1),
+			strings.Replace(awsLogPolicyTestYaml, "  rules:\n", "  rules:\n    - {}\n", 1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := planmodifier.StringRequest{
+				ConfigValue: types.StringValue(tc.config),
+				StateValue:  types.StringValue(tc.state),
+				PlanValue:   types.StringValue(tc.config),
+			}
+			resp := &planmodifier.StringResponse{PlanValue: req.PlanValue}
+			modifiers[0].PlanModifyString(context.Background(), req, resp)
+
+			if tc.wantUpdate {
+				assert.Equal(t, tc.config, resp.PlanValue.ValueString())
+			} else {
+				assert.Equal(t, tc.state, resp.PlanValue.ValueString())
+			}
 		})
 	}
 }
@@ -215,9 +261,9 @@ func TestAwsLogGroupPolicyResource_Delete_SendsDisposition(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := &MockClient{}
-			m.On("DeleteAwsLogGroupPolicy", mock.Anything, awsScrapeTestIntegrationID, tc.disposition).Return(tc.err)
+			m.On("DeleteAwsLogGroupPolicy", mock.Anything, awsLogPolicyTestIntegrationID, tc.disposition).Return(tc.err)
 
-			state := awsLogPolicyState(awsScrapeTestIntegrationID, awsLogPolicyTestOrigin, tc.disposition, awsLogPolicyTestYaml)
+			state := awsLogPolicyState(awsLogPolicyTestIntegrationID, awsLogPolicyTestOrigin, tc.disposition, awsLogPolicyTestYaml)
 			resp := &resource.DeleteResponse{State: state}
 			(&AwsLogGroupPolicyResource{client: m}).Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
 
@@ -231,20 +277,20 @@ func TestAwsLogGroupPolicyResource_ImportState(t *testing.T) {
 	tests := []struct {
 		name    string
 		id      string
-		deleted bool
+		getJSON string
 		getErr  error
 		wantErr string
 	}{
-		{name: "active policy", id: awsScrapeTestIntegrationID},
+		{name: "active policy", id: awsLogPolicyTestIntegrationID, getJSON: awsLogPolicyAPIJSON},
 		{name: "invalid id", id: "dataset,origin", wantErr: "Invalid Import ID"},
-		{name: "tombstone", id: awsScrapeTestIntegrationID, deleted: true, wantErr: "Error Importing"},
-		{name: "no policy", id: awsScrapeTestIntegrationID, getErr: errNotFound, wantErr: "Error Importing"},
+		{name: "tombstone", id: awsLogPolicyTestIntegrationID, getJSON: softDeletedJSON, wantErr: "Error Importing"},
+		{name: "no policy", id: awsLogPolicyTestIntegrationID, getErr: errNotFound, wantErr: "Error Importing"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			m := &MockClient{}
 			if isUUID(tc.id) {
-				m.On("GetAwsLogGroupPolicy", mock.Anything, tc.id).Return(awsLogPolicyAPIJSON, awsLogPolicyTestOrigin, tc.deleted, tc.getErr)
+				m.On("GetAwsLogGroupPolicy", mock.Anything, tc.id).Return(tc.getJSON, awsLogPolicyTestOrigin, tc.getErr)
 			}
 
 			resp := &resource.ImportStateResponse{State: awsLogPolicyState(nil, nil, nil, nil)}

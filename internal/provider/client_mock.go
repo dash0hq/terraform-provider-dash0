@@ -295,9 +295,9 @@ func (m *MockClient) DeleteAwsMetricScrapeConfig(ctx context.Context, integratio
 	return args.Error(0)
 }
 
-func (m *MockClient) GetAwsLogGroupPolicy(ctx context.Context, integrationID string) (string, string, bool, error) {
+func (m *MockClient) GetAwsLogGroupPolicy(ctx context.Context, integrationID string) (string, string, error) {
 	args := m.Called(ctx, integrationID)
-	return args.String(0), args.String(1), args.Bool(2), args.Error(3)
+	return args.String(0), args.String(1), args.Error(2)
 }
 
 func (m *MockClient) UpdateAwsLogGroupPolicy(ctx context.Context, integrationID string, origin string, policyJSON string) error {

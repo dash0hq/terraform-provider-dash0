@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -123,11 +122,20 @@ func (r *AwsLogGroupPolicyResource) Schema(_ context.Context, _ resource.SchemaR
 					"`metadata` is managed by Dash0 and ignored.",
 				Required: true,
 				PlanModifiers: []planmodifier.String{
-					customplanmodifier.YAMLSemanticEqualWith(awsLogGroupPolicyIgnoredFields),
+					customplanmodifier.YAMLSemanticEqualNormalizing(normalizeAwsLogGroupPolicyDefaults),
 				},
 			},
 		},
 	}
+}
+
+// normalizeAwsLogGroupPolicyDefaults removes spec.onNoLongerMatching when it is
+// `keep`, the value the server returns when the field is absent. It is applied
+// to both sides of a drift comparison, never to the stored value.
+func normalizeAwsLogGroupPolicyDefaults(document string) string {
+	return converter.DropDefaultValues(document, map[string]string{
+		"spec.onNoLongerMatching": string(dash0.AwsLogGroupPolicyDispositionKeep),
+	})
 }
 
 // ValidateConfig checks integration_id, deletion_disposition and the YAML at plan time.
@@ -223,10 +231,8 @@ func (r *AwsLogGroupPolicyResource) Read(ctx context.Context, req resource.ReadR
 	}
 
 	integrationID := state.IntegrationID.ValueString()
-	apiJSON, origin, deleted, err := r.client.GetAwsLogGroupPolicy(ctx, integrationID)
-	if err != nil && dash0.IsNotFound(err) || err == nil && deleted {
-		tflog.Debug(ctx, fmt.Sprintf("AWS log-group policy of integration %s is gone; removing from state", integrationID))
-		resp.State.RemoveResource(ctx)
+	apiJSON, origin, err := r.client.GetAwsLogGroupPolicy(ctx, integrationID)
+	if removedOutOfBand(ctx, resp, "AWS log-group policy of integration", integrationID, apiJSON, err) {
 		return
 	}
 	if err != nil {
@@ -235,10 +241,8 @@ func (r *AwsLogGroupPolicyResource) Read(ctx context.Context, req resource.ReadR
 	}
 
 	state.Origin = stringOrNull(origin)
-	if state.DeletionDisposition.IsNull() {
-		state.DeletionDisposition = types.StringValue(string(dash0.AwsLogGroupPolicyDispositionKeep))
-	}
-	equivalent, err := awsLogGroupPolicyEquivalent(state.AwsLogGroupPolicyYaml.ValueString(), apiJSON)
+	equivalent, err := converter.ResourceYAMLEquivalent(normalizeAwsLogGroupPolicyDefaults(state.AwsLogGroupPolicyYaml.ValueString()),
+		normalizeAwsLogGroupPolicyDefaults(apiJSON), awsLogGroupPolicyIgnoredFields, nil)
 	if err != nil {
 		resp.Diagnostics.AddWarning("AWS Log-Group Policy Comparison Error",
 			fmt.Sprintf("Error comparing AWS log-group policies: %s. Using API response as source of truth.", err))
@@ -249,31 +253,6 @@ func (r *AwsLogGroupPolicyResource) Read(ctx context.Context, req resource.ReadR
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-}
-
-// awsLogGroupPolicyEquivalent compares the state YAML with the API JSON after
-// filling in the defaults the server applies, so omitting
-// spec.onNoLongerMatching does not show up as drift.
-func awsLogGroupPolicyEquivalent(stateYAML, apiJSON string) (bool, error) {
-	policy, err := parseAwsLogGroupPolicyYAML(stateYAML)
-	if err != nil {
-		return false, err
-	}
-	if policy.Spec.OnNoLongerMatching == nil {
-		keep := dash0.AwsLogGroupPolicyDispositionKeep
-		policy.Spec.OnNoLongerMatching = &keep
-	}
-	for i := range policy.Spec.Rules {
-		if policy.Spec.Rules[i].Conditions == nil {
-			policy.Spec.Rules[i].Conditions = []dash0.AwsLogGroupPolicyCondition{}
-		}
-	}
-	policy.Metadata = dash0.AwsLogGroupPolicyMetadata{}
-	normalized, err := json.Marshal(policy)
-	if err != nil {
-		return false, err
-	}
-	return converter.ResourceYAMLEquivalent(string(normalized), apiJSON, awsLogGroupPolicyIgnoredFields, nil)
 }
 
 func parseAwsLogGroupPolicyYAML(policyYAML string) (*dash0.AwsLogGroupInstrumentationPolicy, error) {
@@ -292,9 +271,6 @@ func (r *AwsLogGroupPolicyResource) Delete(ctx context.Context, req resource.Del
 	}
 
 	disposition := state.DeletionDisposition.ValueString()
-	if disposition == "" {
-		disposition = string(dash0.AwsLogGroupPolicyDispositionKeep)
-	}
 	if err := r.client.DeleteAwsLogGroupPolicy(ctx, state.IntegrationID.ValueString(), disposition); err != nil {
 		if dash0.IsNotFound(err) {
 			tflog.Debug(ctx, fmt.Sprintf("AWS log-group policy of integration %s is gone; treating delete as successful", state.IntegrationID.ValueString()))
@@ -316,8 +292,8 @@ func (r *AwsLogGroupPolicyResource) ImportState(ctx context.Context, req resourc
 		return
 	}
 
-	apiJSON, origin, deleted, err := r.client.GetAwsLogGroupPolicy(ctx, integrationID)
-	if err == nil && deleted || err != nil && dash0.IsNotFound(err) {
+	apiJSON, origin, err := r.client.GetAwsLogGroupPolicy(ctx, integrationID)
+	if err == nil && isSoftDeleted(apiJSON) || err != nil && dash0.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error Importing AWS Log-Group Policy",
 			fmt.Sprintf("AWS integration %s has no log-group policy to import. Create the resource instead.", integrationID))
 		return

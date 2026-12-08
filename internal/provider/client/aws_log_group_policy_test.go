@@ -12,7 +12,9 @@ import (
 	"github.com/dash0hq/dash0-api-client-go/dash0test"
 )
 
-func TestGetAwsLogGroupPolicy_StripsMetadataFillsDefaultAndReportsTombstone(t *testing.T) {
+const awsLogPolicyIntegrationID = "6f1c2b9e-3d4a-4e5f-8a7b-9c0d1e2f3a4b"
+
+func TestGetAwsLogGroupPolicy_StripsMetadataButKeepsDeletedAt(t *testing.T) {
 	origin, version := "tf_x", "7"
 	now := time.Now()
 	c := &dash0Client{inner: &dash0test.MockClient{
@@ -29,11 +31,11 @@ func TestGetAwsLogGroupPolicy_StripsMetadataFillsDefaultAndReportsTombstone(t *t
 		},
 	}}
 
-	gotJSON, gotOrigin, deleted, err := c.GetAwsLogGroupPolicy(context.Background(), awsScrapeIntegrationID)
+	gotJSON, gotOrigin, err := c.GetAwsLogGroupPolicy(context.Background(), awsLogPolicyIntegrationID)
 	require.NoError(t, err)
 	assert.Equal(t, "tf_x", gotOrigin)
-	assert.True(t, deleted)
-	assert.JSONEq(t, `{"apiVersion":"dash0.com/v1alpha1","kind":"Dash0AwsLogGroupInstrumentationPolicy","metadata":{},"spec":{"onNoLongerMatching":"keep","rules":[]}}`, gotJSON)
+	assert.JSONEq(t, `{"apiVersion":"dash0.com/v1alpha1","kind":"Dash0AwsLogGroupInstrumentationPolicy",`+
+		`"metadata":{"annotations":{"dash0.com/deleted-at":"`+now.Format(time.RFC3339Nano)+`"}},"spec":{"rules":[]}}`, gotJSON)
 }
 
 // The write is never fenced: whatever version a pasted export carries is dropped.
@@ -47,13 +49,13 @@ func TestUpdateAwsLogGroupPolicy_SendsOriginButNoVersion(t *testing.T) {
 	}}
 
 	body := `{"apiVersion":"dash0.com/v1alpha1","kind":"Dash0AwsLogGroupInstrumentationPolicy","metadata":{"labels":{"dash0.com/version":"3","dash0.com/origin":"someone-else"}},"spec":{"rules":[]}}`
-	require.NoError(t, c.UpdateAwsLogGroupPolicy(context.Background(), awsScrapeIntegrationID, "tf_x", body))
+	require.NoError(t, c.UpdateAwsLogGroupPolicy(context.Background(), awsLogPolicyIntegrationID, "tf_x", body))
 	require.NotNil(t, sent.Metadata.Labels)
 	assert.Equal(t, "tf_x", *sent.Metadata.Labels.Dash0Comorigin)
 	assert.Nil(t, sent.Metadata.Labels.Dash0Comversion)
 
 	sent = nil
-	require.NoError(t, c.UpdateAwsLogGroupPolicy(context.Background(), awsScrapeIntegrationID, "", body))
+	require.NoError(t, c.UpdateAwsLogGroupPolicy(context.Background(), awsLogPolicyIntegrationID, "", body))
 	assert.Nil(t, sent.Metadata.Labels, "an empty origin sends no labels at all")
 }
 
@@ -67,7 +69,7 @@ func TestDeleteAwsLogGroupPolicy_PassesDispositionWithoutRevision(t *testing.T) 
 		},
 	}}
 
-	require.NoError(t, c.DeleteAwsLogGroupPolicy(context.Background(), awsScrapeIntegrationID, "remove"))
+	require.NoError(t, c.DeleteAwsLogGroupPolicy(context.Background(), awsLogPolicyIntegrationID, "remove"))
 	assert.Equal(t, dash0.AwsLogGroupPolicyDispositionRemove, gotDisposition)
 	assert.Nil(t, gotRevision)
 }

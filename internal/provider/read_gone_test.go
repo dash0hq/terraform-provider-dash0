@@ -22,6 +22,7 @@ const softDeletedJSON = `{"metadata":{"annotations":{"dash0.com/deleted-at":"202
 var (
 	errNotFound = &dash0.APIError{StatusCode: 404, Status: "404 Not Found"}
 	errServer   = &dash0.APIError{StatusCode: 500, Status: "500 Internal Server Error"}
+	errConflict = &dash0.APIError{StatusCode: 409, Status: "409 Conflict"}
 )
 
 // readWithState runs r.Read against a state built from the resource's real

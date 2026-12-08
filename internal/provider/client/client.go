@@ -119,9 +119,9 @@ type Client interface {
 
 	// AWS log-group policies are addressed by AWS integration id; there is at
 	// most one per integration. GetAwsLogGroupPolicy returns the definition
-	// JSON without labels and annotations, the dash0.com/origin label, and
-	// whether the policy is a deletion tombstone.
-	GetAwsLogGroupPolicy(ctx context.Context, integrationID string) (definitionJSON string, origin string, deleted bool, err error)
+	// JSON without labels and annotations except dash0.com/deleted-at, plus the
+	// dash0.com/origin label.
+	GetAwsLogGroupPolicy(ctx context.Context, integrationID string) (definitionJSON string, origin string, err error)
 	UpdateAwsLogGroupPolicy(ctx context.Context, integrationID string, origin string, policyJSON string) error
 	DeleteAwsLogGroupPolicy(ctx context.Context, integrationID string, disposition string) error
 
