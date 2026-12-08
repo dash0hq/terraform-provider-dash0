@@ -28,6 +28,12 @@ variable "enable_lambda_integration" {
   default     = "true"
 }
 
+variable "enable_log_group_instrumentation" {
+  type        = string
+  description = "Whether to let Dash0 manage CloudWatch Logs subscription filters in the selected regions, using a per-region logs Firehose. Enabling it does not forward logs: select log groups in the integration's Logs tab. Must be \"true\" or \"false\"."
+  default     = "true"
+}
+
 variable "technical_id" {
   type        = string
   description = "Optional external ID for securing IAM role assumption. When empty, the template uses the CloudFormation stack ID automatically."

@@ -27,6 +27,20 @@ When you remove a field from `dataset_yaml`, Dash0 keeps its current value and T
 To reset a field, set it to the value you want (usually the default) and keep it in the YAML.
 See the [Dash0 API reference](https://www.dash0.com/docs/api-reference) for the fields and their defaults.
 
+## Permission levels
+
+Each grant in `spec.permissions` can name one of the three permission levels from the Dash0 UI, with these exact `actions` in any order:
+
+| Level | `actions` |
+|-------|-----------|
+| view | `[dataset:read]` |
+| edit | `[dataset:read, dataset:write]` |
+| maintain | `[dataset:read, dataset:write, dataset:delete]` |
+
+Dash0 stores a level as its full set of actions, and the plan shows no change for it.
+On a dataset managed by Terraform, Dash0 stores maintain without `dataset:write`.
+Any other list of actions, such as `[dataset:read, dataset:createCheckRule]`, still works: Dash0 stores it as written, and it cannot include `dataset:write`.
+
 ## Destroying a dataset
 
 Destroying a dataset is a soft delete.

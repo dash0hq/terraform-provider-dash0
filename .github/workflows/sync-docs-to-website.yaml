@@ -56,7 +56,7 @@ jobs:
       - name: create GitHub App token for the documentation repository
         id: app-token
         if: ${{ !inputs.dry-run }}
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.DOCS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.DOCS_SYNC_APP_PRIVATE_KEY }}
@@ -67,7 +67,7 @@ jobs:
       # One invocation serves both modes; `dry-run` decides. `source-root` and `transformations-file`
       # inherit their defaults (`.` and `.github/workflows/sync-docs/transformations.yaml`).
       - name: sync docs to dash0.com/docs
-        uses: dash0hq/sync-docs-action@c30aaaaa93f3f8a88b9f9e3acd31cfff3e086954 # v0.6.0
+        uses: dash0hq/sync-docs-action@cb2f785f544af62902145e9a07ca97d74af3769b # v0.7.0
         with:
           dry-run: ${{ inputs.dry-run }}
           target-repository: ${{ secrets.SYNC_DOCUMENTATION_TARGET_REPOSITORY }}

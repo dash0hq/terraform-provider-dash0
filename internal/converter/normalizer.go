@@ -475,3 +475,36 @@ func hasFieldPath(data map[string]interface{}, path string) bool {
 	}
 	return hasFieldPath(nested, parts[1])
 }
+
+// DropDefaultValues removes each dot-separated field path in defaults whose
+// value equals the server default given for it, so an omitted field and one set
+// explicitly to its default compare equal. Apply it to both sides of a drift
+// comparison, never to a stored value. A document that does not parse, or has
+// no field at its default, is returned unchanged.
+func DropDefaultValues(document string, defaults map[string]string) string {
+	var parsed map[string]interface{}
+	if err := yaml.Unmarshal([]byte(document), &parsed); err != nil {
+		return document
+	}
+	changed := false
+	for path, value := range defaults {
+		parts := strings.Split(path, ".")
+		parent := parsed
+		for _, key := range parts[:len(parts)-1] {
+			parent, _ = parent[key].(map[string]interface{})
+		}
+		last := parts[len(parts)-1]
+		if parent != nil && parent[last] == value {
+			delete(parent, last)
+			changed = true
+		}
+	}
+	if !changed {
+		return document
+	}
+	normalized, err := yaml.Marshal(parsed)
+	if err != nil {
+		return document
+	}
+	return string(normalized)
+}

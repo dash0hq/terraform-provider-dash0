@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -252,6 +253,7 @@ spec:
 `
 	for _, tc := range []struct {
 		name      string
+		config    string // configYaml when empty
 		stateYaml string
 		keepState bool
 	}{
@@ -265,12 +267,32 @@ spec:
 			stateYaml: `{"kind":"Dash0SignalToMetrics","metadata":{"name":"checkout-errors"},"spec":{"enabled":true,"targetDatasetMode":"both","alternativeDatasetId":"metrics-only","match":{"signal":"spans","filters":[]},"output":{"name":"checkout_errors","interval":"60s"}}}`,
 			keepState: false,
 		},
+		{
+			name:      "state has both defaults, original and gaugeAggregation last",
+			stateYaml: `{"kind":"Dash0SignalToMetrics","metadata":{"name":"checkout-errors"},"spec":{"enabled":true,"targetDatasetMode":"original","match":{"signal":"spans","filters":[]},"output":{"name":"checkout_errors","interval":"60s","gaugeAggregation":"last"}}}`,
+			keepState: true,
+		},
+		{
+			name:      "state has gaugeAggregation sum",
+			stateYaml: `{"kind":"Dash0SignalToMetrics","metadata":{"name":"checkout-errors"},"spec":{"enabled":true,"match":{"signal":"spans","filters":[]},"output":{"name":"checkout_errors","interval":"60s","gaugeAggregation":"sum"}}}`,
+			keepState: false,
+		},
+		{
+			name:      "config declares gaugeAggregation last, state omits it",
+			config:    strings.Replace(configYaml, "    interval: 60s\n", "    interval: 60s\n    gaugeAggregation: last\n", 1),
+			stateYaml: `{"kind":"Dash0SignalToMetrics","metadata":{"name":"checkout-errors"},"spec":{"enabled":true,"match":{"signal":"spans","filters":[]},"output":{"name":"checkout_errors","interval":"60s"}}}`,
+			keepState: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			config := tc.config
+			if config == "" {
+				config = configYaml
+			}
 			req := planmodifier.StringRequest{
-				ConfigValue: types.StringValue(configYaml),
+				ConfigValue: types.StringValue(config),
 				StateValue:  types.StringValue(tc.stateYaml),
-				PlanValue:   types.StringValue(configYaml),
+				PlanValue:   types.StringValue(config),
 			}
 			resp := &planmodifier.StringResponse{PlanValue: req.PlanValue}
 			modifiers[0].PlanModifyString(context.Background(), req, resp)
@@ -278,7 +300,7 @@ spec:
 			if tc.keepState {
 				assert.Equal(t, tc.stateYaml, resp.PlanValue.ValueString(), "an equivalent state must suppress the diff")
 			} else {
-				assert.Equal(t, configYaml, resp.PlanValue.ValueString(), "a real difference must reach the plan")
+				assert.Equal(t, config, resp.PlanValue.ValueString(), "a real difference must reach the plan")
 			}
 		})
 	}
@@ -296,11 +318,15 @@ func TestNormalizeSignalToMetricsDefaults(t *testing.T) {
 		{"absent stays absent", "spec:\n  enabled: true\n", false},
 		{"no spec", "kind: Dash0SignalToMetrics\n", false},
 		{"invalid YAML is returned unchanged", "spec: [", false},
+		{"gaugeAggregation last is removed", "spec:\n  output:\n    gaugeAggregation: last\n", true},
+		{"gaugeAggregation max is kept", "spec:\n  output:\n    gaugeAggregation: max\n", false},
+		{"original and gaugeAggregation last are both removed", "spec:\n  targetDatasetMode: original\n  output:\n    gaugeAggregation: last\n", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := normalizeSignalToMetricsDefaults(tc.document)
 			if tc.removed {
 				assert.NotContains(t, got, "targetDatasetMode")
+				assert.NotContains(t, got, "gaugeAggregation")
 			} else {
 				assert.Equal(t, tc.document, got)
 			}

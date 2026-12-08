@@ -157,7 +157,10 @@ func (r *DatasetResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"keep the server's values without causing a diff.\n\n" +
 			"`spec.permissions` lists the user, team and role grants on the dataset. When set, it replaces the grants on the server and " +
 			"changes made outside Terraform show as drift. The admin role grant is managed by Dash0: it is not listed and never changes. " +
-			"A grant cannot include `dataset:write`. An empty list does not remove grants: the server keeps them, so the plan keeps showing a change.",
+			"Grant one of three permission levels with these exact `actions`: view is `[dataset:read]`, edit is `[dataset:read, dataset:write]`, " +
+			"and maintain is `[dataset:read, dataset:write, dataset:delete]`. Dash0 stores each level as its full set of actions, and the plan shows no change for it. " +
+			"On a dataset managed by Terraform, Dash0 stores maintain without `dataset:write`. " +
+			"Any other list of actions is stored as written and cannot include `dataset:write`. An empty list does not remove grants: the server keeps them, so the plan keeps showing a change.",
 
 		Attributes: map[string]schema.Attribute{
 			"origin": schema.StringAttribute{
@@ -179,15 +182,88 @@ func (r *DatasetResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 					"Server-managed metadata is stripped from the state on read.",
 				Required: true,
 				PlanModifiers: []planmodifier.String{
-					customplanmodifier.YAMLSemanticEqualConditionallyWith(datasetServerDefaultedFields, datasetServerManagedFields),
+					customplanmodifier.YAMLSemanticEqualConditionallyComparing(datasetServerDefaultedFields, datasetYAMLEquivalent),
 				},
 			},
 		},
 	}
 }
 
+// datasetYAMLEquivalent compares the desired dataset with the actual one. The
+// server stores a permission level as its full bundle, so actual's grants are
+// first aligned to the levels desired names.
+func datasetYAMLEquivalent(desiredYAML, actualYAML string, ignoredFields []string) (bool, error) {
+	aligned, err := alignDatasetPermissionLevels(desiredYAML, actualYAML)
+	if err != nil {
+		return false, err
+	}
+	return converter.ResourceYAMLEquivalent(desiredYAML, aligned, slices.Concat(ignoredFields, datasetServerManagedFields), nil)
+}
+
+// alignDatasetPermissionLevels returns actual with the actions of each grant
+// replaced by dash0.AlignDatasetPermissionLevels. Only the actions change, so
+// fields the client struct does not know still take part in the comparison.
+func alignDatasetPermissionLevels(desiredYAML, actualYAML string) (string, error) {
+	desired, err := datasetFromYAML(desiredYAML)
+	if err != nil {
+		return "", err
+	}
+	actual, err := datasetFromYAML(actualYAML)
+	if err != nil {
+		return "", err
+	}
+	if desired.Spec.Permissions == nil || actual.Spec.Permissions == nil {
+		return actualYAML, nil
+	}
+	dash0.AlignDatasetPermissionLevels(desired, actual)
+
+	actualJSON, err := converter.ConvertYAMLToJSON(actualYAML)
+	if err != nil {
+		return "", err
+	}
+	var raw map[string]interface{}
+	if err := json.Unmarshal([]byte(actualJSON), &raw); err != nil {
+		return "", fmt.Errorf("dataset is not a JSON object: %w", err)
+	}
+	spec, _ := raw["spec"].(map[string]interface{})
+	rawPermissions, _ := spec["permissions"].([]interface{})
+	for i, permission := range *actual.Spec.Permissions {
+		if i >= len(rawPermissions) {
+			break
+		}
+		if entry, ok := rawPermissions[i].(map[string]interface{}); ok {
+			entry["actions"] = permission.Actions
+		}
+	}
+	out, err := json.Marshal(raw)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
+// datasetPermissionLevels are the action lists that name a permission level.
+// A grant may include dataset:write only as part of one of them.
+var datasetPermissionLevels = [][]string{
+	{"dataset:read", "dataset:write"},
+	{"dataset:delete", "dataset:read", "dataset:write"},
+}
+
+func isDatasetPermissionLevel(actions []interface{}) bool {
+	names := make([]string, 0, len(actions))
+	for _, action := range actions {
+		name, ok := action.(string)
+		if !ok {
+			return false
+		}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return slices.ContainsFunc(datasetPermissionLevels, func(level []string) bool { return slices.Equal(level, names) })
+}
+
 // ValidateConfig checks dataset_yaml at plan time: syntax, apiVersion, kind,
-// and that no permission grants dataset:write.
+// and that dataset:write appears only in the edit or maintain level.
 func (r *DatasetResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var yamlAttr types.String
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("dataset_yaml"), &yamlAttr)...)
@@ -235,7 +311,7 @@ func (r *DatasetResource) ValidateConfig(ctx context.Context, req resource.Valid
 	for i, p := range permissions {
 		entry, _ := p.(map[string]interface{})
 		actions, _ := entry["actions"].([]interface{})
-		if slices.Contains(actions, interface{}("dataset:write")) {
+		if slices.Contains(actions, interface{}("dataset:write")) && !isDatasetPermissionLevel(actions) {
 			resp.Diagnostics.AddAttributeError(path.Root("dataset_yaml"), "spec.permissions grants dataset:write",
 				fmt.Sprintf("spec.permissions[%d] grants dataset:write. Dash0 rejects write grants on datasets managed by Terraform: change the dataset in Terraform instead.", i))
 		}
@@ -337,8 +413,7 @@ func (r *DatasetResource) Read(ctx context.Context, req resource.ReadRequest, re
 	tflog.Trace(ctx, "read a dataset resource")
 
 	if stateYAML := state.DatasetYaml.ValueString(); stateYAML != "" {
-		ignored := append(converter.FieldsAbsentFromYAML(stateYAML, datasetServerDefaultedFields), datasetServerManagedFields...)
-		equivalent, err := converter.ResourceYAMLEquivalent(stateYAML, apiResponseJSON, ignored, nil)
+		equivalent, err := datasetYAMLEquivalent(stateYAML, apiResponseJSON, converter.FieldsAbsentFromYAML(stateYAML, datasetServerDefaultedFields))
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Dataset Comparison Error",

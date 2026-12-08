@@ -80,6 +80,11 @@ func (c *dash0Client) putSignalToMetrics(ctx context.Context, origin string, rul
 		return fmt.Errorf("error parsing signal-to-metrics rule JSON: %w", err)
 	}
 	dash0.StripSignalToMetricsServerFields(rule)
+	// Since dash0-api-client-go v1.37, the strip keeps the origin label, and
+	// one copied from another rule would contradict the origin in the URL.
+	if rule.Metadata.Labels != nil {
+		rule.Metadata.Labels.Dash0Comorigin = nil
+	}
 	dash0.ClearSignalToMetricsID(rule)
 	dash0.SetSignalToMetricsDataset(rule, dataset)
 

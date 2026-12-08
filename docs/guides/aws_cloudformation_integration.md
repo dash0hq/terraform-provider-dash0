@@ -12,7 +12,10 @@ This guide shows how to deploy the Dash0 AWS integration using Terraform's [`aws
 ~> **Note:** This is not a native Dash0 provider resource. It uses the AWS provider to deploy a CloudFormation stack with the official Dash0 integration template.
 
 The integration provisions the required IAM roles and configuration for collecting telemetry from your AWS account.
-When `EnableLambdaIntegration` is enabled (default), the template additionally provisions, via a CloudFormation StackSet, per-region resources for the `AWS/Lambda` namespace — a Kinesis Firehose delivery stream, a CloudWatch metric stream and an S3 backup bucket — and an EventBridge rule, ApiDestination, and Connection that forward Lambda lifecycle events (`UpdateFunctionConfiguration`, `DeleteFunction`) to Dash0 in near real-time.
+When `EnableLambdaIntegration` or `EnableLogGroupInstrumentation` is enabled (both default to `"true"`), the template additionally deploys per-region resources through a CloudFormation StackSet:
+
+- A Kinesis Firehose delivery stream and S3 backup bucket for CloudWatch Logs, which Dash0 uses when you select log groups to forward.
+- With `EnableLambdaIntegration`: a CloudWatch metric stream, Firehose delivery stream and S3 backup bucket for the `AWS/Lambda` namespace, and an EventBridge rule, ApiDestination, and Connection that forward Lambda lifecycle events (`UpdateFunctionConfiguration`, `DeleteFunction`) to Dash0 in near real-time.
 
 ## Prerequisites
 
@@ -34,24 +37,26 @@ The core resource definition is:
 ```terraform
 resource "aws_cloudformation_stack" "dash0_integration" {
   name         = "dash0-integration"
-  template_url = "https://public-integrations-production.eu-west-1.aws.dash0.com.s3.eu-west-1.amazonaws.com/dash0-customer-integration-cloudformation-v3.yaml"
+  template_url = "https://s3.eu-west-1.amazonaws.com/public-integrations-production.eu-west-1.aws.dash0.com/dash0-customer-integration-cloudformation-v4.yaml"
 
   parameters = {
-    ApiKey                  = var.api_key
-    Dataset                 = var.dataset
-    EnableMetricsScraping   = var.enable_metrics_scraping
-    EnableLambdaIntegration = var.enable_lambda_integration
-    TechnicalId             = var.technical_id
-    Regions                 = join(",", var.regions)
-    Dash0RegionalEndpoint   = var.dash0_regional_endpoint
+    ApiKey                        = var.api_key
+    Dataset                       = var.dataset
+    EnableMetricsScraping         = var.enable_metrics_scraping
+    EnableLambdaIntegration       = var.enable_lambda_integration
+    EnableLogGroupInstrumentation = var.enable_log_group_instrumentation
+    TechnicalId                   = var.technical_id
+    Regions                       = join(",", var.regions)
+    Dash0RegionalEndpoint         = var.dash0_regional_endpoint
   }
 
   capabilities = ["CAPABILITY_NAMED_IAM", "CAPABILITY_AUTO_EXPAND"]
 }
 ```
 
+This is the v4 template, the same one the **Connect AWS** wizard in the Dash0 UI launches.
 The `CAPABILITY_NAMED_IAM` capability is required because the template creates named IAM roles for the Dash0 integration.
-The `CAPABILITY_AUTO_EXPAND` capability is required because the v3 template includes a nested `AWS::CloudFormation::StackSet` that deploys the per-region Dash0 Lambda integration resources (metrics streaming and lifecycle event forwarding) when `EnableLambdaIntegration` is enabled.
+The `CAPABILITY_AUTO_EXPAND` capability is required because the template includes a nested `AWS::CloudFormation::StackSet` that deploys the per-region resources when `EnableLambdaIntegration` or `EnableLogGroupInstrumentation` is enabled.
 
 CloudFormation expects `Regions` to be a `CommaDelimitedList`, so the Terraform list variable is joined into a comma-separated string before being passed to the stack.
 
@@ -63,8 +68,8 @@ The integration template exposes the following outputs through `aws_cloudformati
 |--------|-------------|--------------|
 | `IntegrationId` | UUID of the AWS integration registered in Dash0. Use this as `dash0_aws_metric_scrape_config.integration_id`. | Always |
 | `ReadOnlyRoleARN` | ARN of the read-only IAM role used by Dash0. | Always |
-| `ResourcesInstrumentationRoleARN` | ARN of the Lambda instrumentation IAM role. | When `EnableLambdaIntegration` is `"true"` |
-| `RegionalStackSetId` | ID of the StackSet that deploys the per-region Lambda integration resources. | When `EnableLambdaIntegration` is `"true"` |
+| `ResourcesInstrumentationRoleARN` | ARN of the resources instrumentation IAM role. | When `EnableLambdaIntegration` or `EnableLogGroupInstrumentation` is `"true"` |
+| `RegionalStackSetId` | ID of the StackSet that deploys the per-region resources. | When `EnableLambdaIntegration` or `EnableLogGroupInstrumentation` is `"true"` |
 | `TemplateVersion` | Version of the deployed onboarding template. | Always |
 
 `IntegrationId` is the Dash0 integration UUID, not the CloudFormation stack ID, AWS account ID, or `TechnicalId` IAM external ID.
@@ -142,8 +147,9 @@ Apply the stack configuration first, because Terraform does not infer dependenci
 | `Dataset` | The Dash0 dataset to send telemetry data to. | No | `default` |
 | `EnableMetricsScraping` | Let Dash0 read CloudWatch metrics and resource tags in the selected regions (`"true"` or `"false"`). | No | `"true"` |
 | `EnableLambdaIntegration` | Enable the Lambda instrumentation role, stream AWS/Lambda metrics, and forward Lambda lifecycle events (`UpdateFunctionConfiguration`, `DeleteFunction`) to Dash0 via EventBridge (`"true"` or `"false"`). Lifecycle events require a CloudTrail trail logging management events in the selected regions. | No | `"true"` |
+| `EnableLogGroupInstrumentation` | Let Dash0 manage CloudWatch Logs subscription filters in the selected regions, using a per-region logs Firehose (`"true"` or `"false"`). Enabling it does not forward any logs: you select log groups separately in the integration's **Logs** tab. Remove Dash0-managed subscriptions before disabling it, because disabling removes the roles and permissions but not existing subscriptions. | No | `"true"` |
 | `TechnicalId` | External ID for securing IAM role assumption. When empty, the template uses the CloudFormation stack ID automatically — the recommended approach for IaC onboarding. | No | `""` |
-| `Regions` | Comma-separated list of AWS regions in which to enable `AWS/Lambda` metrics streaming and (when enabled) Lambda lifecycle event forwarding (for example `eu-west-1,us-east-1`). | Yes | -- |
+| `Regions` | Comma-separated list of AWS regions Dash0 covers, and in which the StackSet deploys its per-region resources (for example `eu-west-1,us-east-1`). | Yes | -- |
 | `Dash0RegionalEndpoint` | Regional Dash0 ingress endpoint base URL for your organization. Find it under **Settings > Endpoints > AWS CloudWatch Metrics** in the Dash0 UI (for example `https://ingress.eu-west-1.aws.dash0.com`). Provide only the base URL; the template appends the required paths internally. | Yes | -- |
 
 ## Getting Started
@@ -229,7 +235,7 @@ For example, to add `eu-central-1` while keeping `eu-west-1`:
    ```
 
    Wait for the parent CloudFormation stack to reach `UPDATE_COMPLETE`.
-   If the Lambda integration is enabled, also check that the StackSet instance in the added region is `CURRENT` with a detailed status of `SUCCEEDED`.
+   If the Lambda integration or log-group instrumentation is enabled, also check that the StackSet instance in the added region is `CURRENT` with a detailed status of `SUCCEEDED`.
 
 6. **Restore the API-key ignore rule.**
    Add the `lifecycle` block above back to the stack resource, then check the plan again:
@@ -256,6 +262,8 @@ Updating the token in Secrets Manager alone does not update the integration whil
   This is the recommended approach for Terraform onboarding — no Dash0-internal identifier is required.
 - The CloudFormation stack is region-specific.
   Deploy it in the region where your AWS workloads run, or in the region closest to your Dash0 environment.
-  The `Regions` parameter controls which regions the nested StackSet provisions Lambda metrics streaming into; it is independent from the region the parent stack itself is deployed in.
-- The S3 backup bucket created by the StackSet is retained on `terraform destroy` by design.
-  Delete it manually if you want to fully reclaim the bucket name before re-onboarding.
+  The `Regions` parameter controls which regions the nested StackSet deploys its per-region resources into; it is independent from the region the parent stack itself is deployed in.
+- The S3 backup buckets created by the StackSet are retained on `terraform destroy` by design.
+  Delete them manually if you want to fully reclaim the bucket names before re-onboarding.
+- To move an existing stack from the v3 template, change `template_url` and follow [Update the stack](#update-the-stack-add-a-region): the update is a stack change like any other.
+  The v4 template adds `EnableLogGroupInstrumentation`, which defaults to `"true"`; set it to `"false"` to keep the stack's previous resources.

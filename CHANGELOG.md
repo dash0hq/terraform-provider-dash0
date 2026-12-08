@@ -6,6 +6,50 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 <!-- next version -->
 
+## 1.26.0
+
+
+### Enhancements
+
+
+- `time_series_aggregations`: `dash0_time_series_aggregation` supports entity-based attribute modifications and `gaugeAggregation`, and `dash0_signal_to_metrics` supports `gaugeAggregation` for gauge outputs. (#236)
+  `spec.attributeModifications[]` accepts `keep_entity` and `drop_entity` with `spec.attributeModifications[].spec.entities`, such as `k8s.pod` or `k8s.deployment`.
+  `keep_attributes` and `drop_attributes` accept `spec.attributeModifications[].spec.context: resource`; when `context` is omitted, a modification applies to all three contexts (`resource`, `scope` and `datapoint`).
+  `spec.gaugeAggregation` on time series aggregations and `spec.output.gaugeAggregation` on signal-to-metrics rules set how gauges are merged: `avg`, `sum`, `min`, `max` or `last`.
+  `last` is the default and an omitted field shows no change in the plan.
+  
+
+## 1.25.0
+
+
+### New Components
+
+
+- `telemetry_transformation_rules`: Manage telemetry transformation rules with `dash0_telemetry_transformation_rule`. (#213)
+  Declare ordered OTTL transformations and stored OTLP/JSON examples in YAML, or import an existing rule with its dataset and origin or ID.
+  Set `spec.enabled` explicitly. Changing the dataset replaces the rule with a fresh Terraform origin.
+  
+
+
+### Enhancements
+
+
+- `docs`: The AWS CloudFormation integration guide and example now deploy the v4 template, the one the Dash0 Connect AWS wizard launches, and pass its new `EnableLogGroupInstrumentation` parameter. (#232)
+  v4 has the same outputs as v3. `EnableLogGroupInstrumentation` defaults to `"true"`; set it to `"false"` when moving an existing stack from v3 to keep its previous resources.
+  
+
+- `check_rules`: The `dash0_check_rule` documentation describes the `dash0.com/on-no-data` annotation, which makes a check rule report a degraded or critical failed check when its query returns no data. (#225)
+  Set it under `metadata.annotations` to apply it to the rule of the document, or under the rule's own `annotations`; the rule's value wins when both are set.
+  
+
+- `datasets`: `dash0_dataset` grants accept the view, edit and maintain permission levels without drift. (#235)
+  Set `actions` to `[dataset:read]`, `[dataset:read, dataset:write]` or `[dataset:read, dataset:write, dataset:delete]`.
+  Dash0 stores each level as its full set of actions, and the plan shows no change for it.
+  Other lists of actions still compare as written and cannot include `dataset:write`.
+  
+
+- `docs`: The `dash0_auth_token` docs list the `ingest:session-replays` action and explain that session replays also need the `sessionReplays` signal type on a token with restricted signals. (#216)
+
 ## 1.24.0
 
 

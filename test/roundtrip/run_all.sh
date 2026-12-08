@@ -113,6 +113,7 @@ else
     test_sampling_rule.sh
     test_signal_to_metrics.sh
     test_eval.sh
+    test_telemetry_transformation_rule.sh
     test_aws_metric_scrape_config.sh
     test_aws_log_group_policy.sh
     test_custom_skill.sh
@@ -131,6 +132,7 @@ else
     test_import_sampling_rule.sh
     test_import_signal_to_metrics.sh
     test_import_eval.sh
+    test_import_telemetry_transformation_rule.sh
     test_import_aws_metric_scrape_config.sh
     test_import_aws_log_group_policy.sh
     test_import_custom_skill.sh
@@ -147,8 +149,8 @@ FAILED_NAMES=()
 # A test exits SKIP_EXIT_CODE when it cannot run at all: the time series
 # aggregation tests when the credential lacks the organization-admin role, the
 # sampling rule tests when the credential may not manage sampling rules, the
-# signal-to-metrics tests when the credential may not manage signal-to-metrics
-# rules, the auth token tests when the API does not serve /api/auth-tokens
+# signal-to-metrics and telemetry transformation tests when the credential
+# lacks access to their rules, the auth token tests when the API does not serve /api/auth-tokens
 # yet or the credential may not manage auth tokens, and the custom skill tests
 # when the bundled dash0 CLI has no `agent0 skills` command yet, and the AWS
 # tests when DASH0_AWS_INTEGRATION_ID is unset (the log-group policy tests also
@@ -166,6 +168,8 @@ SKIPPABLE_TESTS=(
   test_import_sampling_rule.sh
   test_signal_to_metrics.sh
   test_import_signal_to_metrics.sh
+  test_telemetry_transformation_rule.sh
+  test_import_telemetry_transformation_rule.sh
   test_auth_token.sh
   test_import_auth_token.sh
   test_aws_metric_scrape_config.sh
