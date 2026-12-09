@@ -10,19 +10,21 @@ WORK_DIR="$(mktemp -d)"
 DESTROYED=0
 MARKER="never-matches-$(date +%s)-$$"
 
-aws_lgp_preflight "dash0_aws_log_group_policy import roundtrip" "${WORK_DIR}/original.json"
-
 cleanup() {
   if [[ "$DESTROYED" -eq 0 && -f "${WORK_DIR}/terraform.tfstate" ]]; then
     tf_destroy "$WORK_DIR" >/dev/null 2>&1 || true
   fi
   local restored=1
-  # One retry, then fail the test: a green run must leave the integration as it found it.
-  aws_lgp_restore "${WORK_DIR}/original.json" || aws_lgp_restore "${WORK_DIR}/original.json" || restored=0
+  if [[ -f "${WORK_DIR}/original.json" ]]; then
+    # One retry, then fail the test: a green run must leave the integration as it found it.
+    aws_lgp_restore "${WORK_DIR}/original.json" || aws_lgp_restore "${WORK_DIR}/original.json" || restored=0
+  fi
   rm -rf "$WORK_DIR"
   [[ "$restored" -eq 1 ]] || fail "Could not restore the original log-group policy of ${AWS_INTEGRATION_ID}"
 }
 trap cleanup EXIT
+
+aws_lgp_preflight "dash0_aws_log_group_policy import roundtrip" "${WORK_DIR}/original.json"
 
 info "=== Roundtrip test: terraform import (dash0_aws_log_group_policy) ==="
 info "Working directory: ${WORK_DIR}"

@@ -1381,22 +1381,39 @@ aws_lgp_state() {
   esac
 }
 
+# aws_lgp_spec_with_origin — like aws_spec_only, but keeps the
+# dash0.com/origin label so a restore gives the policy back to its owner.
+aws_lgp_spec_with_origin() {
+  python3 -c "
+import json, sys
+doc = json.load(sys.stdin)
+origin = (doc['metadata'].get('labels') or {}).get('dash0.com/origin', '')
+metadata = {'labels': {'dash0.com/origin': origin}} if origin else {}
+json.dump({'apiVersion': doc['apiVersion'], 'kind': doc['kind'], 'metadata': metadata, 'spec': doc['spec']}, sys.stdout)
+"
+}
+
 # aws_lgp_preflight <what> <save_file>
 #
 # Skips with exit code 77 when DASH0_AWS_INTEGRATION_ID is unset or the
 # integration has not reported log-group instrumentation support, which only
-# its CloudFormation stack can provide. Otherwise saves the current policy to
-# <save_file> (empty when there is none) for aws_lgp_restore.
+# its CloudFormation stack can provide. Otherwise saves the current policy and
+# its origin to <save_file> (empty when there is none) for aws_lgp_restore and
+# deletes the policy, keeping forwarding: the server rejects a write whose
+# origin differs from an active policy's, but accepts it over a tombstone.
+# <save_file> exists only while aws_lgp_restore has something to undo.
 aws_lgp_preflight() {
   local what="$1" save="$2" reason=""
   aws_integration_preflight "$what" "log-group policy"
   local state
   state="$(aws_lgp_state)" || fail "Could not read the log-group policy of ${AWS_INTEGRATION_ID}"
   if [[ "$state" == "active" ]]; then
-    aws_lgp_get | aws_spec_only > "$save"
+    aws_lgp_get | aws_lgp_spec_with_origin > "${save}.tmp" \
+      || fail "Could not save the log-group policy of ${AWS_INTEGRATION_ID}"
   else
-    : > "$save"
+    : > "${save}.tmp"
   fi
+  mv "${save}.tmp" "$save"
   # Probe with the policy that is already there, or a policy that matches nothing.
   local probe="${save}.probe" out
   if [[ -s "$save" ]]; then
@@ -1413,8 +1430,11 @@ aws_lgp_preflight() {
     fi
   fi
   rm -f "$probe"
-  [[ -n "$reason" ]] && skip_known_gap "$what" "$reason"
-  [[ -s "$save" ]] || aws_lgp_delete || fail "Could not delete the probe policy"
+  if [[ -n "$reason" ]]; then
+    rm -f "$save"
+    skip_known_gap "$what" "$reason"
+  fi
+  aws_lgp_delete || fail "Could not delete the log-group policy of ${AWS_INTEGRATION_ID}"
 }
 
 # aws_lgp_fixture_json <tag value> — a policy matching only log groups tagged
@@ -1427,14 +1447,17 @@ aws_lgp_fixture_json() {
 JSONEOF
 }
 
-# aws_lgp_restore <save_file> — puts back the policy saved by
-# aws_lgp_preflight, or deletes the policy (keeping forwarding) when there was
-# no active one.
+# aws_lgp_restore <save_file> — deletes an active policy (keeping forwarding),
+# then puts back the policy saved by aws_lgp_preflight, if there was one.
 aws_lgp_restore() {
+  local state
+  state="$(aws_lgp_state)" || return 1
+  # Deleting first lets the saved origin replace a test policy's without a conflict.
+  if [[ "$state" == "active" ]]; then
+    aws_lgp_delete || return 1
+  fi
   if [[ -s "$1" ]]; then
-    aws_lgp_put "$1" >/dev/null
-  elif [[ "$(aws_lgp_state)" == "active" ]]; then
-    aws_lgp_delete
+    aws_lgp_put "$1" >/dev/null || return 1
   fi
 }
 
