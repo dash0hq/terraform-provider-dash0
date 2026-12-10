@@ -63,19 +63,25 @@ func ParseAwsMetricScrapeConfig(cfgJSON string) (*dash0.AwsMetricScrapeConfigDef
 		return nil, errors.New("spec.namespaces is required; use an empty list to stop all scraping")
 	}
 
-	// metadata stays lenient: Dash0 manages it and the provider ignores it.
-	var raw struct {
-		Spec json.RawMessage `json:"spec"`
-	}
-	if err := json.Unmarshal([]byte(cfgJSON), &raw); err != nil {
-		return nil, fmt.Errorf("error parsing AWS metric scrape config JSON: %w", err)
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw.Spec))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&dash0.AwsMetricScrapeConfigSpec{}); err != nil {
+	if err := decodeSpecStrict(cfgJSON, &dash0.AwsMetricScrapeConfigSpec{}); err != nil {
 		return nil, fmt.Errorf("invalid AWS metric scrape config spec: %w", err)
 	}
 	return &cfg, nil
+}
+
+// decodeSpecStrict decodes the spec of documentJSON into spec and rejects
+// unknown fields in it. metadata stays lenient: Dash0 manages it and the
+// provider ignores it.
+func decodeSpecStrict(documentJSON string, spec any) error {
+	var raw struct {
+		Spec json.RawMessage `json:"spec"`
+	}
+	if err := json.Unmarshal([]byte(documentJSON), &raw); err != nil {
+		return err
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw.Spec))
+	dec.DisallowUnknownFields()
+	return dec.Decode(spec)
 }
 
 // DeleteAwsMetricScrapeConfig clears the scrape config of the AWS

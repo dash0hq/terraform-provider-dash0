@@ -66,7 +66,7 @@ The integration template exposes the following outputs through `aws_cloudformati
 
 | Output | Description | Availability |
 |--------|-------------|--------------|
-| `IntegrationId` | UUID of the AWS integration registered in Dash0. Use this as `dash0_aws_metric_scrape_config.integration_id`. | Always |
+| `IntegrationId` | UUID of the AWS integration registered in Dash0. Use this as `dash0_aws_metric_scrape_config.integration_id` and [`dash0_aws_log_group_policy.integration_id`](../resources/aws-log-group-policy). | Always |
 | `ReadOnlyRoleARN` | ARN of the read-only IAM role used by Dash0. | Always |
 | `ResourcesInstrumentationRoleARN` | ARN of the resources instrumentation IAM role. | When `EnableLambdaIntegration` or `EnableLogGroupInstrumentation` is `"true"` |
 | `RegionalStackSetId` | ID of the StackSet that deploys the per-region resources. | When `EnableLambdaIntegration` or `EnableLogGroupInstrumentation` is `"true"` |
@@ -147,7 +147,7 @@ Apply the stack configuration first, because Terraform does not infer dependenci
 | `Dataset` | The Dash0 dataset to send telemetry data to. | No | `default` |
 | `EnableMetricsScraping` | Let Dash0 read CloudWatch metrics and resource tags in the selected regions (`"true"` or `"false"`). | No | `"true"` |
 | `EnableLambdaIntegration` | Enable the Lambda instrumentation role, stream AWS/Lambda metrics, and forward Lambda lifecycle events (`UpdateFunctionConfiguration`, `DeleteFunction`) to Dash0 via EventBridge (`"true"` or `"false"`). Lifecycle events require a CloudTrail trail logging management events in the selected regions. | No | `"true"` |
-| `EnableLogGroupInstrumentation` | Let Dash0 manage CloudWatch Logs subscription filters in the selected regions, using a per-region logs Firehose (`"true"` or `"false"`). Enabling it does not forward any logs: you select log groups separately in the integration's **Logs** tab. Remove Dash0-managed subscriptions before disabling it, because disabling removes the roles and permissions but not existing subscriptions. | No | `"true"` |
+| `EnableLogGroupInstrumentation` | Let Dash0 manage CloudWatch Logs subscription filters in the selected regions, using a per-region logs Firehose (`"true"` or `"false"`). Enabling it does not forward any logs: you select log groups separately, in the integration's **Logs** tab or by tag with [`dash0_aws_log_group_policy`](../resources/aws-log-group-policy). Remove Dash0-managed subscriptions before disabling it, because disabling removes the roles and permissions but not existing subscriptions. | No | `"true"` |
 | `TechnicalId` | External ID for securing IAM role assumption. When empty, the template uses the CloudFormation stack ID automatically — the recommended approach for IaC onboarding. | No | `""` |
 | `Regions` | Comma-separated list of AWS regions Dash0 covers, and in which the StackSet deploys its per-region resources (for example `eu-west-1,us-east-1`). | Yes | -- |
 | `Dash0RegionalEndpoint` | Regional Dash0 ingress endpoint base URL for your organization. Find it under **Settings > Endpoints > AWS CloudWatch Metrics** in the Dash0 UI (for example `https://ingress.eu-west-1.aws.dash0.com`). Provide only the base URL; the template appends the required paths internally. | Yes | -- |

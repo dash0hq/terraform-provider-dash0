@@ -474,6 +474,7 @@ func (p *dash0Provider) Resources(_ context.Context) []func() resource.Resource 
 		NewEvalResource,
 		NewTelemetryTransformationRuleResource,
 		NewAwsMetricScrapeConfigResource,
+		NewAwsLogGroupPolicyResource,
 		NewCustomSkillResource,
 	}
 }

@@ -33,6 +33,40 @@ info()  { echo -e "${GREEN}[INFO]${NC}  $*"; }
 warn()  { echo -e "${YELLOW}[WARN]${NC}  $*"; }
 fail()  { echo -e "${RED}[FAIL]${NC}  $*"; exit 1; }
 
+# skip_known_gap <what> <reason line>... — prints the skip banner and exits 77,
+# which run_all.sh counts separately.
+skip_known_gap() {
+  local what="$1" line
+  shift
+  echo ""
+  echo "############################################################################"
+  echo "## SKIPPED — this test did NOT run:"
+  echo "##   ${what}"
+  echo "##"
+  for line in "$@"; do
+    echo "## ${line}"
+  done
+  echo "## This is a KNOWN COVERAGE GAP, not a pass."
+  echo "############################################################################"
+  echo ""
+  exit 77 # skip: counted separately by run_all.sh
+}
+
+# is_tombstone — reads an asset JSON on stdin. Exits 0 when it is a soft-delete
+# tombstone (dash0.com/deleted-at set), 1 when it is live, 2 when it does not parse.
+is_tombstone() {
+  python3 -c '
+import json, sys
+try:
+    doc = json.load(sys.stdin)
+except Exception as exc:
+    print("could not parse the GET response: %s" % exc, file=sys.stderr)
+    sys.exit(2)
+annotations = (doc.get("metadata") or {}).get("annotations") or {}
+sys.exit(0 if annotations.get("dash0.com/deleted-at") else 1)
+'
+}
+
 # ---------------------------------------------------------------------------
 # Terraform helpers
 # ---------------------------------------------------------------------------
@@ -1072,18 +1106,18 @@ AWS_INTEGRATION_ID="${DASH0_AWS_INTEGRATION_ID:-}"
 #
 # Skips with exit code 77 when DASH0_AWS_INTEGRATION_ID is unset.
 aws_scrape_preflight() {
+  aws_integration_preflight "$1" "metric scrape config"
+}
+
+# aws_integration_preflight <what> <asset>
+#
+# Skips with exit code 77 when DASH0_AWS_INTEGRATION_ID is unset. <asset> names
+# what the test overwrites on the integration, e.g. "metric scrape config".
+aws_integration_preflight() {
   if [[ -z "$AWS_INTEGRATION_ID" ]]; then
-    echo ""
-    echo "############################################################################"
-    echo "## SKIPPED — this test did NOT run:"
-    echo "##   $1"
-    echo "##"
-    echo "## Set DASH0_AWS_INTEGRATION_ID to the id of an AWS integration whose"
-    echo "## metric scrape config the test may overwrite (it is restored afterwards)."
-    echo "## This is a KNOWN COVERAGE GAP, not a pass."
-    echo "############################################################################"
-    echo ""
-    exit 77 # skip: counted separately by run_all.sh
+    skip_known_gap "$1" \
+      "Set DASH0_AWS_INTEGRATION_ID to the id of an AWS integration whose" \
+      "$2 the test may overwrite (it is restored afterwards)."
   fi
 }
 
@@ -1111,11 +1145,17 @@ aws_scrape_field() {
 # aws_scrape_save <file> — saves the spec of the current config, so that
 # aws_scrape_restore can put it back when the test ends.
 aws_scrape_save() {
-  aws_scrape_get | python3 -c "
+  aws_scrape_get | aws_spec_only > "$1"
+}
+
+# aws_spec_only — reads an AWS integration asset JSON on stdin and prints it
+# with empty metadata, ready to be PUT back.
+aws_spec_only() {
+  python3 -c "
 import json, sys
 doc = json.load(sys.stdin)
 json.dump({'apiVersion': doc['apiVersion'], 'kind': doc['kind'], 'metadata': {}, 'spec': doc['spec']}, sys.stdout)
-" > "$1"
+"
 }
 
 # aws_scrape_restore <file> — puts back a config saved by aws_scrape_save, or
@@ -1219,18 +1259,8 @@ assert_signal_to_metrics_deleted() {
       fail "Could not verify deletion of signal-to-metrics rule ${id}: API call failed with something other than 404 (exit ${rc})."
     fi
 
-    # 0 = tombstone, 1 = live, 2 = could not decide.
     set +e
-    printf '%s' "$output" | python3 -c '
-import json, sys
-try:
-    doc = json.load(sys.stdin)
-except Exception as exc:
-    print("could not parse the GET response: %s" % exc, file=sys.stderr)
-    sys.exit(2)
-annotations = (doc.get("metadata") or {}).get("annotations") or {}
-sys.exit(0 if annotations.get("dash0.com/deleted-at") else 1)
-'
+    printf '%s' "$output" | is_tombstone
     rc=$?
     set -e
     if [[ "$rc" -eq 0 ]]; then
@@ -1287,11 +1317,7 @@ assert_eval_deleted() {
       fail "Could not verify deletion of eval ${id}: API call failed with something other than 404 (exit ${rc})."
     fi
 
-    if printf '%s' "$output" | python3 -c '
-import json, sys
-annotations = (json.load(sys.stdin).get("metadata") or {}).get("annotations") or {}
-sys.exit(0 if annotations.get("dash0.com/deleted-at") else 1)
-'; then
+    if printf '%s' "$output" | is_tombstone; then
       info "Eval confirmed deleted via API: tombstone (attempt ${i})."
       return 0
     fi
@@ -1300,4 +1326,149 @@ sys.exit(0 if annotations.get("dash0.com/deleted-at") else 1)
   done
 
   fail "Eval ${id} still live after 10 attempts."
+}
+
+# ---------------------------------------------------------------------------
+# AWS log-group policy helpers.
+#
+# The dash0 CLI in the test image has no command for log-group policies yet,
+# so they are read and written through its raw API command. Like scrape
+# configs, a policy is addressed by the AWS integration id alone, and the
+# tests reuse the integration in DASH0_AWS_INTEGRATION_ID and restore its
+# original policy when they finish. Every fixture matches a tag value no log
+# group carries and every delete keeps forwarding, so no log group changes.
+# ---------------------------------------------------------------------------
+
+AWS_LGP_PATH="/api/aws-log-group-instrumentation-policies/${AWS_INTEGRATION_ID}"
+
+# aws_lgp_get — prints the policy JSON, including a deletion tombstone. Fails
+# when the integration never had a policy.
+aws_lgp_get() {
+  dash0 -X api "$AWS_LGP_PATH" --dataset ""
+}
+
+# aws_lgp_put <json_file> — creates or replaces the policy.
+aws_lgp_put() {
+  dash0 -X api PUT "$AWS_LGP_PATH" --dataset "" -f "$1"
+}
+
+# aws_lgp_delete — deletes the policy and keeps forwarding its log groups.
+aws_lgp_delete() {
+  dash0 -X api DELETE "${AWS_LGP_PATH}?disposition=keep" --dataset "" >/dev/null
+}
+
+# aws_lgp_field <python-expression over doc>
+aws_lgp_field() {
+  aws_lgp_get | python3 -c "import json, sys; doc = json.load(sys.stdin); print($1)"
+}
+
+# aws_lgp_state — prints active, deleted, or none.
+aws_lgp_state() {
+  local doc rc
+  if ! doc="$(aws_lgp_get 2>&1)"; then
+    [[ "$doc" == *"status: 404"* ]] && { echo none; return 0; }
+    echo "$doc" >&2
+    return 1
+  fi
+  set +e
+  printf '%s' "$doc" | is_tombstone
+  rc=$?
+  set -e
+  case "$rc" in
+    0) echo deleted ;;
+    1) echo active ;;
+    *) return 1 ;;
+  esac
+}
+
+# aws_lgp_spec_with_origin — like aws_spec_only, but keeps the
+# dash0.com/origin label so a restore gives the policy back to its owner.
+aws_lgp_spec_with_origin() {
+  python3 -c "
+import json, sys
+doc = json.load(sys.stdin)
+origin = (doc['metadata'].get('labels') or {}).get('dash0.com/origin', '')
+metadata = {'labels': {'dash0.com/origin': origin}} if origin else {}
+json.dump({'apiVersion': doc['apiVersion'], 'kind': doc['kind'], 'metadata': metadata, 'spec': doc['spec']}, sys.stdout)
+"
+}
+
+# aws_lgp_preflight <what> <save_file>
+#
+# Skips with exit code 77 when DASH0_AWS_INTEGRATION_ID is unset or the
+# integration has not reported log-group instrumentation support, which only
+# its CloudFormation stack can provide. Otherwise saves the current policy and
+# its origin to <save_file> (empty when there is none) for aws_lgp_restore and
+# deletes the policy, keeping forwarding: the server rejects a write whose
+# origin differs from an active policy's, but accepts it over a tombstone.
+# <save_file> exists only while aws_lgp_restore has something to undo.
+aws_lgp_preflight() {
+  local what="$1" save="$2" reason=""
+  aws_integration_preflight "$what" "log-group policy"
+  local state
+  state="$(aws_lgp_state)" || fail "Could not read the log-group policy of ${AWS_INTEGRATION_ID}"
+  if [[ "$state" == "active" ]]; then
+    aws_lgp_get | aws_lgp_spec_with_origin > "${save}.tmp" \
+      || fail "Could not save the log-group policy of ${AWS_INTEGRATION_ID}"
+  else
+    : > "${save}.tmp"
+  fi
+  mv "${save}.tmp" "$save"
+  # Probe with the policy that is already there, or a policy that matches nothing.
+  local probe="${save}.probe" out
+  if [[ -s "$save" ]]; then
+    cp "$save" "$probe"
+  else
+    aws_lgp_fixture_json "never-matches-probe" > "$probe"
+  fi
+  if ! out="$(aws_lgp_put "$probe" 2>&1)"; then
+    if [[ "$out" == *"has not reported log-group instrumentation support"* ]]; then
+      reason="Integration ${AWS_INTEGRATION_ID} has not reported log-group instrumentation support. Point DASH0_AWS_INTEGRATION_ID at an integration whose stack enables it."
+    else
+      echo "$out"
+      fail "Probe PUT of the log-group policy of ${AWS_INTEGRATION_ID} failed"
+    fi
+  fi
+  rm -f "$probe"
+  if [[ -n "$reason" ]]; then
+    rm -f "$save"
+    skip_known_gap "$what" "$reason"
+  fi
+  aws_lgp_delete || fail "Could not delete the log-group policy of ${AWS_INTEGRATION_ID}"
+}
+
+# aws_lgp_fixture_json <tag value> — a policy matching only log groups tagged
+# dash0-roundtrip=<tag value>.
+aws_lgp_fixture_json() {
+  cat <<JSONEOF
+{"apiVersion": "dash0.com/v1alpha1", "kind": "Dash0AwsLogGroupInstrumentationPolicy", "metadata": {},
+ "spec": {"onNoLongerMatching": "keep", "rules": [{"conditions": [
+   {"key": "dash0.cloud.tags.dash0-roundtrip", "operator": "is", "value": "$1"}]}]}}
+JSONEOF
+}
+
+# aws_lgp_restore <save_file> — deletes an active policy (keeping forwarding),
+# then puts back the policy saved by aws_lgp_preflight, if there was one.
+aws_lgp_restore() {
+  local state
+  state="$(aws_lgp_state)" || return 1
+  # Deleting first lets the saved origin replace a test policy's without a conflict.
+  if [[ "$state" == "active" ]]; then
+    aws_lgp_delete || return 1
+  fi
+  if [[ -s "$1" ]]; then
+    aws_lgp_put "$1" >/dev/null || return 1
+  fi
+}
+
+# assert_aws_lgp_deleted_with <disposition> — the policy must be a tombstone
+# deleted with that disposition.
+assert_aws_lgp_deleted_with() {
+  local doc got="not deleted"
+  doc="$(aws_lgp_get)" || fail "Could not read the log-group policy of ${AWS_INTEGRATION_ID}"
+  if printf '%s' "$doc" | is_tombstone; then
+    got="$(printf '%s' "$doc" | python3 -c "import json, sys; print((json.load(sys.stdin)['metadata'].get('annotations') or {}).get('dash0.com/deletion-disposition', ''))")"
+  fi
+  [[ "$got" == "$1" ]] || fail "Expected a policy deleted with disposition '$1', got '${got}'"
+  info "Policy confirmed deleted with disposition $1 via the API."
 }
