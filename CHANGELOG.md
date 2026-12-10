@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 <!-- next version -->
 
+## 1.27.0
+
+
+### New Components
+
+
+- `aws_log_group_policies`: The new `dash0_aws_log_group_policy` resource manages the tag-based policy that decides which CloudWatch log groups Dash0 forwards for an AWS integration. (#231)
+  Each AWS integration has one policy, addressed by the integration id; import it with `terraform import dash0_aws_log_group_policy.<name> <integration-id>`.
+  Terraform writes the whole policy without a revision check, so the last writer wins and changes made in the Dash0 UI are overwritten.
+  Destroying the resource keeps the matched log groups forwarding unless `deletion_disposition` is set to `remove`.
+  
+
 ## 1.26.0
 
 
