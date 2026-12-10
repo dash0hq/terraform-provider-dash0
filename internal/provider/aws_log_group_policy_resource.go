@@ -108,7 +108,8 @@ func (r *AwsLogGroupPolicyResource) Schema(_ context.Context, _ resource.SchemaR
 			"deletion_disposition": schema.StringAttribute{
 				Description: "What happens to the log groups the policy forwards when the resource is destroyed or replaced: " +
 					"`keep` keeps them forwarding, `remove` removes their subscription filters. Defaults to `keep`. " +
-					"Set it to `remove` and apply before destroying to stop forwarding.",
+					"Destroy and replace both use the value already applied, so set it to `remove` and apply before destroying, " +
+					"or before changing `integration_id`, to stop forwarding.",
 				Optional: true,
 				Computed: true,
 				Default:  stringdefault.StaticString(string(dash0.AwsLogGroupPolicyDispositionKeep)),
