@@ -151,7 +151,7 @@ files:
       - terraform
       - aws-cloudwatch
       - telemetry-pipelines
-      - logs
+      - log-collection
 
   - source: docs/resources/aws_metric_scrape_config.md
     target: dash0/miscellaneous/tooling/terraform-provider-dash0/resources/aws-metric-scrape-config.md
