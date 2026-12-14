@@ -567,6 +567,9 @@ func TestSLOResource_ThresholdPlan(t *testing.T) {
 	sloYamlModifiers := schemaResp.Schema.Attributes["slo_yaml"].(schema.StringAttribute).PlanModifiers
 	require.Len(t, sloYamlModifiers, 1)
 
+	configWithoutTimeSlices := editedThresholdSLOYaml(t, "      timeSliceWindow: 1m\n      timeSliceTarget: 1\n", "")
+	apiResponseWithoutTimeSlices := editedThresholdSLOAPIResponse(t, `"timeSliceTarget":1,"timeSliceWindow":"1m",`, "")
+
 	tests := []struct {
 		name       string
 		config     string
@@ -578,6 +581,24 @@ func TestSLOResource_ThresholdPlan(t *testing.T) {
 			config:     thresholdSLOYaml,
 			state:      thresholdSLOYaml,
 			wantUpdate: false,
+		},
+		{
+			name:       "objective without time slices",
+			config:     configWithoutTimeSlices,
+			state:      configWithoutTimeSlices,
+			wantUpdate: false,
+		},
+		{
+			name:       "objective without time slices on imported state",
+			config:     configWithoutTimeSlices,
+			state:      apiResponseWithoutTimeSlices,
+			wantUpdate: false,
+		},
+		{
+			name:       "time slices added",
+			config:     thresholdSLOYaml,
+			state:      configWithoutTimeSlices,
+			wantUpdate: true,
 		},
 		{
 			name:       "imported state",
@@ -706,5 +727,12 @@ func editedThresholdSLOYaml(t *testing.T, from, to string) string {
 	t.Helper()
 	edited := strings.Replace(thresholdSLOYaml, from, to, 1)
 	require.NotEqual(t, thresholdSLOYaml, edited, "%q not found in thresholdSLOYaml", from)
+	return edited
+}
+
+func editedThresholdSLOAPIResponse(t *testing.T, from, to string) string {
+	t.Helper()
+	edited := strings.Replace(thresholdSLOAPIResponse, from, to, 1)
+	require.NotEqual(t, thresholdSLOAPIResponse, edited, "%q not found in thresholdSLOAPIResponse", from)
 	return edited
 }

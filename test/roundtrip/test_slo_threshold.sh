@@ -18,7 +18,7 @@ info "Dataset: ${DATASET}"
 write_provider_tf "$WORK_DIR"
 
 write_threshold_slo_yaml() {
-  local op="$1" value="$2"
+  local op="$1" value="$2" time_slices="${3:-}"
   cat > "${WORK_DIR}/slo.yaml" <<YAMLEOF
 apiVersion: openslo.com/v1
 kind: SLO
@@ -48,9 +48,13 @@ spec:
       target: 0.99
       op: ${op}
       value: ${value}
+YAMLEOF
+  if [[ "$time_slices" == "with-time-slices" ]]; then
+    cat >> "${WORK_DIR}/slo.yaml" <<'YAMLEOF'
       timeSliceWindow: 1m
       timeSliceTarget: 1
 YAMLEOF
+  fi
 }
 
 # ---------------------------------------------------------------------------
@@ -102,19 +106,19 @@ info "Step 3: Planning without changes (idempotency after create)..."
 assert_idempotent "$WORK_DIR"
 
 # ---------------------------------------------------------------------------
-# Step 4: Update op and value
+# Step 4: Update op and value, add timeSliceWindow and timeSliceTarget
 # ---------------------------------------------------------------------------
-info "Step 4: Updating SLO (changing op and value)..."
+info "Step 4: Updating SLO (changing op and value, adding timeSliceWindow and timeSliceTarget)..."
 
-write_threshold_slo_yaml lt 400
-assert_plan_has_changes "$WORK_DIR" "the op and value change"
+write_threshold_slo_yaml lt 400 with-time-slices
+assert_plan_has_changes "$WORK_DIR" "the op, value and time slice change"
 
 TF_VAR_dataset="$DATASET" tf_apply "$WORK_DIR"
 info "SLO updated."
 
 CLI_OUTPUT="$(dash0 slos get "$ORIGIN" --dataset "$DATASET" -o yaml 2>&1)"
 assert_yaml_equivalent "${WORK_DIR}/slo.yaml" "$CLI_OUTPUT" \
-  || fail "CLI output does not reflect the op and value update"
+  || fail "CLI output does not reflect the op, value and time slice update"
 info "Update verified via CLI."
 
 info "Step 4b: Planning without changes (idempotency after update)..."
