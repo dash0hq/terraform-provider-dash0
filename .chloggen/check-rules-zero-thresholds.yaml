@@ -1,0 +1,7 @@
+change_type: bug_fix
+component: check_rules
+note: "Check rules keep a threshold of `0` on read, plan and update, so a rule whose expression uses `$__threshold` with a zero threshold no longer fails on its next update with a 400."
+issues: [224]
+subtext: |
+  `dash0-threshold-critical: "0"` and `dash0-threshold-degraded: "0"` are now real values: adding, removing or moving one between critical and degraded shows in the plan.
+  After upgrading, a rule whose live threshold is `0` but whose config has no threshold annotation shows a diff, so add the annotation with the live value.
