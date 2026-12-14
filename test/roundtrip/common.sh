@@ -148,6 +148,11 @@ tf_state_show() {
   (cd "$dir" && TF_CLI_CONFIG_FILE="${dir}/.terraformrc" $TF state show "$address")
 }
 
+tf_state_rm() {
+  local dir="$1" address="$2"
+  (cd "$dir" && TF_CLI_CONFIG_FILE="${dir}/.terraformrc" $TF state rm "$address")
+}
+
 # tf_output_json <work_dir> <output_name>
 #
 # Like tf_output, but for outputs that are not plain strings (maps, lists),

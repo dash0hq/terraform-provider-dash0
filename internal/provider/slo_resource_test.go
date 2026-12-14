@@ -71,6 +71,38 @@ spec:
       target: 0.99
 `
 
+const thresholdSLOYaml = `apiVersion: openslo.com/v1
+kind: SLO
+metadata:
+  name: checkout-p99-latency
+  annotations:
+    dash0.com/display-name: Checkout p99 latency
+spec:
+  service: checkout
+  budgetingMethod: Timeslices
+  indicator:
+    spec:
+      thresholdMetric:
+        metricSource:
+          type: Prometheus
+          spec:
+            query: 'histogram_quantile(0.99, sum(rate({otel_metric_name="http.server.request.duration", service_name="checkout"}[1m]))) * 1000'
+  objectives:
+    - displayName: "checkout: p99 at most 500 ms"
+      target: 0.99
+      op: lte
+      value: 500
+      timeSliceWindow: 1m
+      timeSliceTarget: 1
+`
+
+const thresholdSLOAPIResponse = `{"apiVersion":"openslo.com/v1","kind":"SLO","metadata":{"name":"checkout-p99-latency",` +
+	`"labels":{"dash0.com/dataset":"default","dash0.com/id":"slo_01m9t3j6nwek4vbqeg81gptq2p","dash0.com/origin":"tf_09083f3b","dash0.com/source":"terraform","dash0.com/version":"1"},` +
+	`"annotations":{"dash0.com/built-in-alert-enabled":"true","dash0.com/created-at":"2026-12-14T11:03:49Z","dash0.com/display-name":"Checkout p99 latency","dash0.com/enabled":"true","dash0.com/updated-at":"2026-12-14T11:03:49Z","dash0.com/window-start":"2026-12-14T11:03:49Z"}},` +
+	`"spec":{"budgetingMethod":"Timeslices","service":"checkout",` +
+	`"indicator":{"spec":{"thresholdMetric":{"metricSource":{"spec":{"query":"histogram_quantile(0.99, sum(rate({otel_metric_name=\"http.server.request.duration\", service_name=\"checkout\"}[1m]))) * 1000"},"type":"Prometheus"}}}},` +
+	`"objectives":[{"displayName":"checkout: p99 at most 500 ms","op":"lte","target":0.99,"timeSliceTarget":1,"timeSliceWindow":"1m","value":500}]}}`
+
 // Tests for sloResource
 func TestSLOResource_Metadata(t *testing.T) {
 	r := &SLOResource{}
@@ -529,6 +561,66 @@ func TestSLOResource_MetadataPlan(t *testing.T) {
 	}
 }
 
+func TestSLOResource_ThresholdPlan(t *testing.T) {
+	schemaResp := &resource.SchemaResponse{}
+	(&SLOResource{}).Schema(context.Background(), resource.SchemaRequest{}, schemaResp)
+	sloYamlModifiers := schemaResp.Schema.Attributes["slo_yaml"].(schema.StringAttribute).PlanModifiers
+	require.Len(t, sloYamlModifiers, 1)
+
+	tests := []struct {
+		name       string
+		config     string
+		state      string
+		wantUpdate bool
+	}{
+		{
+			name:       "unchanged config",
+			config:     thresholdSLOYaml,
+			state:      thresholdSLOYaml,
+			wantUpdate: false,
+		},
+		{
+			name:       "imported state",
+			config:     thresholdSLOYaml,
+			state:      thresholdSLOAPIResponse,
+			wantUpdate: false,
+		},
+		{
+			name:       "op edit",
+			config:     editedThresholdSLOYaml(t, "op: lte", "op: lt"),
+			state:      thresholdSLOYaml,
+			wantUpdate: true,
+		},
+		{
+			name:       "value edit",
+			config:     editedThresholdSLOYaml(t, "value: 500", "value: 400"),
+			state:      thresholdSLOYaml,
+			wantUpdate: true,
+		},
+		{
+			name:       "value edit on imported state",
+			config:     editedThresholdSLOYaml(t, "value: 500", "value: 400"),
+			state:      thresholdSLOAPIResponse,
+			wantUpdate: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := planmodifier.StringRequest{
+				ConfigValue: types.StringValue(tt.config),
+				StateValue:  types.StringValue(tt.state),
+				PlanValue:   types.StringValue(tt.config),
+			}
+			resp := &planmodifier.StringResponse{PlanValue: req.PlanValue}
+
+			sloYamlModifiers[0].PlanModifyString(context.Background(), req, resp)
+
+			assert.Equal(t, tt.wantUpdate, !resp.PlanValue.Equal(req.StateValue), "planned slo_yaml:\n%s", resp.PlanValue.ValueString())
+		})
+	}
+}
+
 func TestSLOResource_Update(t *testing.T) {
 	ctx := context.Background()
 	mockClient := new(MockClient)
@@ -607,5 +699,12 @@ func editedMetadataSLOYaml(t *testing.T, from, to string) string {
 	t.Helper()
 	edited := strings.Replace(metadataSLOYaml, from, to, 1)
 	require.NotEqual(t, metadataSLOYaml, edited, "%q not found in metadataSLOYaml", from)
+	return edited
+}
+
+func editedThresholdSLOYaml(t *testing.T, from, to string) string {
+	t.Helper()
+	edited := strings.Replace(thresholdSLOYaml, from, to, 1)
+	require.NotEqual(t, thresholdSLOYaml, edited, "%q not found in thresholdSLOYaml", from)
 	return edited
 }
