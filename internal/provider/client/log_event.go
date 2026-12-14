@@ -88,7 +88,7 @@ func (c *dash0Client) SendLogEvent(ctx context.Context, event LogEvent, dataset 
 		return fmt.Errorf(
 			"%w: the configured Dash0 credentials are an OAuth access token (`dash0_at_` prefix), "+
 				"which the Dash0 OTLP/HTTP ingress endpoint does not accept, even though the Dash0 "+
-				"API does; use a static auth token (`auth_` prefix, from "+
+				"API does; use a secret auth token (`dash0_sk_` or `auth_` prefix, from "+
 				"https://app.dash0.com/goto/settings/auth-tokens) via the `auth_token` provider "+
 				"attribute, the DASH0_AUTH_TOKEN environment variable, or a dash0 CLI profile "+
 				"without OAuth", ErrInvalidLogEventConfig)

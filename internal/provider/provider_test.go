@@ -282,6 +282,61 @@ func TestDash0Provider_Configure_InvalidAuthToken(t *testing.T) {
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "Invalid Dash0 Auth Token")
 }
 
+func TestDash0Provider_Configure_AcceptsEveryDash0TokenPrefix(t *testing.T) {
+	for _, token := range []string{
+		"auth_static-token",
+		"dash0_at_oauth-access-token",
+		"dash0_sk_secret-token",
+		"dash0_pk_public-token",
+	} {
+		t.Run(token, func(t *testing.T) {
+			clearCredentialEnv(t)
+
+			p := &dash0Provider{}
+			req := provider.ConfigureRequest{
+				Config: providerTestConfig(strPtr("https://api.example.com"), strPtr(token), nil, nil),
+			}
+			resp := &provider.ConfigureResponse{}
+			p.Configure(context.Background(), req, resp)
+
+			require.False(t, resp.Diagnostics.HasError(), "unexpected diagnostics: %v", resp.Diagnostics)
+			assert.NotNil(t, resp.ResourceData)
+		})
+	}
+}
+
+func TestDash0Provider_Configure_RejectsUnknownTokenPrefix(t *testing.T) {
+	for _, token := range []string{
+		"nonsense-token",
+		"dash0_rt_refresh-token",
+		"dash0_xx_unknown-tag",
+		"DASH0_SK_upper-case",
+	} {
+		t.Run(token, func(t *testing.T) {
+			clearCredentialEnv(t)
+
+			p := &dash0Provider{}
+			req := provider.ConfigureRequest{
+				Config: providerTestConfig(strPtr("https://api.example.com"), strPtr(token), nil, nil),
+			}
+			resp := &provider.ConfigureResponse{}
+			p.Configure(context.Background(), req, resp)
+
+			require.Len(t, resp.Diagnostics.Errors(), 1)
+			assert.Equal(t, "Invalid Dash0 Auth Token", resp.Diagnostics.Errors()[0].Summary())
+			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(),
+				"'auth_', 'dash0_sk_', 'dash0_pk_' or 'dash0_at_'")
+		})
+	}
+}
+
+func TestIsOAuthAccessToken_KeysOnDash0AtOnly(t *testing.T) {
+	assert.True(t, isOAuthAccessToken("dash0_at_oauth-access-token"))
+	for _, token := range []string{"auth_static-token", "dash0_sk_secret-token", "dash0_pk_public-token"} {
+		assert.False(t, isOAuthAccessToken(token), token)
+	}
+}
+
 func TestDash0Provider_Configure_MissingBoth(t *testing.T) {
 	clearCredentialEnv(t)
 

@@ -18,11 +18,11 @@ type dash0Client struct {
 	// and produce an actionable diagnostic.
 	otlpURL string
 	// isOAuthToken records whether authToken is an OAuth access token
-	// (`dash0_at_` prefix) rather than a static token (`auth_` prefix). The
-	// Dash0 OTLP/HTTP ingress endpoint does not currently accept OAuth access
-	// tokens, even though the REST API does; SendLogEvent uses this to fail
-	// fast with an actionable diagnostic instead of a bare 401 from the
-	// server. Resolved by the caller (the provider already knows whether the
+	// (`dash0_at_` prefix) rather than a static token (`auth_`, `dash0_sk_`
+	// or `dash0_pk_` prefix). The Dash0 OTLP/HTTP ingress endpoint does not currently accept
+	// OAuth access tokens, even though the REST API does; SendLogEvent uses
+	// this to fail fast with an actionable diagnostic instead of a bare 401
+	// from the server. Resolved by the caller (the provider already knows whether the
 	// token came from an OAuth-enabled CLI profile) rather than re-derived
 	// here from the token's prefix, to avoid two sources of truth.
 	isOAuthToken bool
@@ -38,8 +38,8 @@ type dash0Client struct {
 // Terraform run. An access token is valid for 15 minutes, and a plan or apply
 // over a large configuration routinely takes longer than that; a token captured
 // once at Configure time would start failing with 401 partway through.
-// Credentials that cannot expire — a static `auth_*` token from the environment
-// or the provider block — are passed as a static provider.
+// Credentials that cannot expire — a static `auth_*` or `dash0_sk_*` token from
+// the environment or the provider block — are passed as a static provider.
 //
 // isOAuthToken is resolved by the caller (the provider already knows whether
 // the token came from an OAuth-enabled CLI profile) rather than derived here:

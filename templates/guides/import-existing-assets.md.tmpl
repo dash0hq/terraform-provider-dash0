@@ -40,7 +40,7 @@ After adopting a mix of both, the identifier prefix is no longer a reliable "man
 ## Prerequisites
 
 - The Terraform Provider set up as in the [Quickstart](../quickstart) — credentials exported, `provider "dash0" {}` block declared.
-  If you authenticate against Dash0 with an OAuth profile (`dash0 auth login`, token prefix `dash0_at_`) rather than a static `auth_` token, the Quickstart's env-var recipe will not work — use the [profile-based provider block](../configuration#option-3-dash0-cli-profile) instead so the provider can transparently refresh the access token.
+  If you authenticate against Dash0 with an OAuth profile (`dash0 auth login`, token prefix `dash0_at_`) rather than a secret `dash0_sk_` or `auth_` token, the Quickstart's env-var recipe will not work — use the [profile-based provider block](../configuration#option-3-dash0-cli-profile) instead so the provider can transparently refresh the access token.
 - Terraform >= 1.5 (or OpenTofu >= 1.6) if you want to use declarative `import` blocks with config generation (recommended for more than a handful of assets).
 - The [Dash0 CLI](https://dash0.com/docs/dash0/miscellaneous/tooling/dash0-cli/about) authenticated against the same organization and dataset — the walkthroughs below use it to discover origins and export YAML in one step.
   The Dash0 UI works too; the CLI is just scriptable.

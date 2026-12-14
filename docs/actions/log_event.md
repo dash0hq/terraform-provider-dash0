@@ -6,7 +6,7 @@ description: |-
   Sends a single log event https://dash0.com/docs/dash0/telemetry/logging/understand-log-events to Dash0 via OTLP.
   This is the general-purpose counterpart to the dash0_deployment_event action and mirrors the dash0 logs send https://dash0.com/docs/dash0/miscellaneous/tooling/dash0-cli/commands#logs-send CLI command: it emits an arbitrary log record with a free-form event name and attributes.
   Requires the otlp_url provider attribute (or the DASH0_OTLP_URL environment variable).
-  Requires a static auth_-prefixed auth token: the Dash0 OTLP/HTTP ingress endpoint this action sends to does not accept OAuth access tokens, so credentials resolved from an OAuth-enabled dash0 CLI profile fail with an actionable error.
+  Requires a secret auth token (prefixed dash0_sk_ or auth_): the Dash0 OTLP/HTTP ingress endpoint this action sends to does not accept OAuth access tokens, so credentials resolved from an OAuth-enabled dash0 CLI profile fail with an actionable error.
   Actions require Terraform 1.14 or later.
 ---
 
@@ -15,7 +15,7 @@ description: |-
 Sends a single [log event](https://dash0.com/docs/dash0/telemetry/logging/understand-log-events) to Dash0 via OTLP.
 This is the general-purpose counterpart to the `dash0_deployment_event` action and mirrors the [`dash0 logs send`](https://dash0.com/docs/dash0/miscellaneous/tooling/dash0-cli/commands#logs-send) CLI command: it emits an arbitrary log record with a free-form event name and attributes.
 Requires the `otlp_url` provider attribute (or the DASH0_OTLP_URL environment variable).
-Requires a static `auth_`-prefixed auth token: the Dash0 OTLP/HTTP ingress endpoint this action sends to does not accept OAuth access tokens, so credentials resolved from an OAuth-enabled dash0 CLI profile fail with an actionable error.
+Requires a secret auth token (prefixed `dash0_sk_` or `auth_`): the Dash0 OTLP/HTTP ingress endpoint this action sends to does not accept OAuth access tokens, so credentials resolved from an OAuth-enabled dash0 CLI profile fail with an actionable error.
 Actions require Terraform 1.14 or later.
 
 ## Example Usage

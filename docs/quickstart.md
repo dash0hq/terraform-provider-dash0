@@ -17,7 +17,7 @@ Export the credentials as environment variables in the shell where you will run 
 ```sh
 # Deep-link: https://app.dash0.com/goto/settings/endpoints?endpoint_type=api_http
 export DASH0_API_URL="https://api.us-west-2.aws.dash0.com"
-# Deep-link: https://app.dash0.com/goto/settings/auth-tokens — token starts with `auth_`.
+# Deep-link: https://app.dash0.com/goto/settings/auth-tokens — token starts with `dash0_sk_` (or `auth_` for older tokens).
 export DASH0_AUTH_TOKEN="auth_xxxx"
 ```
 
