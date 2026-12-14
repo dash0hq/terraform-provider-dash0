@@ -1,7 +1,8 @@
-change_type: bug_fix
+change_type: breaking
 component: check_rules
-note: "Check rules keep a threshold of `0` on read, plan and update, so a rule whose expression uses `$__threshold` with a zero threshold no longer fails on its next update with a 400."
+note: "`dash0_check_rule` keeps a threshold of `0` on read, plan and update, so the first plan after upgrading shows a diff for a rule whose threshold in Dash0 is `0` but whose YAML has no threshold annotation. (#224)"
 issues: [224]
 subtext: |
-  `dash0-threshold-critical: "0"` and `dash0-threshold-degraded: "0"` are now real values: adding, removing or moving one between critical and degraded shows in the plan.
-  After upgrading, a rule whose live threshold is `0` but whose config has no threshold annotation shows a diff, so add the annotation with the live value.
+  To keep a clean plan, add the annotation with the value from Dash0, for example `dash0-threshold-critical: "0"`, before you apply.
+  Applying the diff without it fails with a 400 when the expression uses `$__threshold`, and otherwise removes the threshold from Dash0.
+  Before, the provider dropped a zero threshold on read and in plans, so a rule whose expression uses `$__threshold` failed its next update with a 400, and adding, removing or moving a zero threshold between critical and degraded never showed in the plan.
