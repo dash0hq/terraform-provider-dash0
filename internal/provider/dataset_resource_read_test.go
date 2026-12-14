@@ -21,7 +21,7 @@ const datasetServerResponse = `{
   },
   "spec": {
     "preferred": true,
-    "retention": {"traces": "30d", "logs": "30d", "metrics": "13m", "profiles": "7d", "webEvents": "30d"},
+    "retention": {"traces": "30d", "logs": "30d", "metrics": "13m", "profiles": "7d", "webEvents": "30d", "sessionReplays": "30d"},
     "privacy": {
       "ipAddresses": {"endUser": {"storage": "anonymize"}},
       "geoLocation": {"endUser": {"storage": "up_to_country"}},

@@ -6,12 +6,16 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	dash0 "github.com/dash0hq/dash0-api-client-go"
+
+	"github.com/dash0hq/terraform-provider-dash0/internal/converter"
 )
 
 func TestNewDash0Client_CheckRule(t *testing.T) {
@@ -165,4 +169,66 @@ spec:
 
 	require.NotNil(t, capturedBody.Labels)
 	assert.Equal(t, map[string]string{"y": "a"}, *capturedBody.Labels)
+}
+
+// TestCheckRule_ZeroThresholdRoundTrip covers GitHub issue #224: a rule whose
+// expression uses $__threshold and whose live threshold is 0 must keep that 0
+// through read, plan comparison and update, or the API rejects the update.
+func TestCheckRule_ZeroThresholdRoundTrip(t *testing.T) {
+	zero := 0.0
+	stored := dash0.PrometheusAlertRule{
+		Name:       "QueueBacklog",
+		Expression: `sum(queue_depth) > $__threshold`,
+		Thresholds: &dash0.CheckThresholds{Failed: &zero},
+	}
+	var updated dash0.PrometheusAlertRule
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			body, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			require.NoError(t, json.Unmarshal(body, &updated))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(stored)
+	}))
+	t.Cleanup(server.Close)
+
+	inner, err := dash0.NewClient(
+		dash0.WithApiUrl(server.URL),
+		dash0.WithAuthToken("auth_test-token"),
+		dash0.WithUserAgent("test"),
+	)
+	require.NoError(t, err)
+	c := &dash0Client{inner: inner, apiURL: server.URL}
+
+	remoteYAML, err := c.GetCheckRule(t.Context(), "tf_test-origin", "test-dataset")
+	require.NoError(t, err)
+	require.Contains(t, remoteYAML, `dash0-threshold-critical: "0"`, "read must keep the zero threshold")
+	assert.NotContains(t, remoteYAML, "dash0-threshold-degraded")
+
+	t.Run("plan shows drift when config omits the zero threshold", func(t *testing.T) {
+		withoutThreshold := regexp.MustCompile(`(?m)^\s*dash0-threshold-critical: "0"\n`).ReplaceAllString(remoteYAML, "")
+		require.NotEqual(t, remoteYAML, withoutThreshold)
+		equivalent, err := converter.ResourceYAMLEquivalent(withoutThreshold, remoteYAML, nil, nil)
+		require.NoError(t, err)
+		assert.False(t, equivalent)
+	})
+
+	t.Run("plan shows drift when the zero threshold moves from critical to degraded", func(t *testing.T) {
+		degraded := strings.Replace(remoteYAML, "dash0-threshold-critical", "dash0-threshold-degraded", 1)
+		equivalent, err := converter.ResourceYAMLEquivalent(degraded, remoteYAML, nil, nil)
+		require.NoError(t, err)
+		assert.False(t, equivalent)
+	})
+
+	t.Run("expression change keeps the zero threshold on update", func(t *testing.T) {
+		edited := strings.Replace(remoteYAML, "sum(queue_depth)", "max(queue_depth)", 1)
+		require.NotEqual(t, remoteYAML, edited)
+		require.NoError(t, c.UpdateCheckRule(t.Context(), "tf_test-origin", edited, "test-dataset"))
+		assert.Equal(t, `max(queue_depth) > $__threshold`, updated.Expression)
+		require.NotNil(t, updated.Thresholds, "update must carry thresholds")
+		require.NotNil(t, updated.Thresholds.Failed)
+		assert.Equal(t, 0.0, *updated.Thresholds.Failed)
+		assert.Nil(t, updated.Thresholds.Degraded)
+	})
 }

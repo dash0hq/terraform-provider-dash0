@@ -52,6 +52,7 @@ var datasetServerDefaultedFields = []string{
 	"spec.retention.metrics",
 	"spec.retention.profiles",
 	"spec.retention.webEvents",
+	"spec.retention.sessionReplays",
 	"spec.privacy",
 	"spec.privacy.ipAddresses",
 	"spec.privacy.ipAddresses.endUser",
