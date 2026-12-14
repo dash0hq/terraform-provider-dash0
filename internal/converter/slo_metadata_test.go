@@ -205,6 +205,88 @@ spec:
 	assert.True(t, equivalent)
 }
 
+func TestSLOYAMLEquivalent_ThresholdSLO(t *testing.T) {
+	tests := []struct {
+		name            string
+		configObjective string
+		apiObjective    string
+		wantEquivalent  bool
+	}{
+		{
+			name:            "op and value",
+			configObjective: "op: lte\n      value: 500",
+			apiObjective:    `"op":"lte","value":500`,
+			wantEquivalent:  true,
+		},
+		{
+			name:            "time slice window and target",
+			configObjective: "op: lte\n      value: 500\n      timeSliceWindow: 1m\n      timeSliceTarget: 1",
+			apiObjective:    `"op":"lte","value":500,"timeSliceWindow":"1m","timeSliceTarget":1`,
+			wantEquivalent:  true,
+		},
+		{
+			name:            "time slice window in seconds",
+			configObjective: "op: lte\n      value: 500\n      timeSliceWindow: 60s",
+			apiObjective:    `"op":"lte","value":500,"timeSliceWindow":"1m"`,
+			wantEquivalent:  true,
+		},
+		{
+			name:            "time slice target as a float",
+			configObjective: "op: lte\n      value: 500\n      timeSliceTarget: 1.0",
+			apiObjective:    `"op":"lte","value":500,"timeSliceTarget":1`,
+			wantEquivalent:  true,
+		},
+		{
+			name:            "zero value",
+			configObjective: "op: gt\n      value: 0",
+			apiObjective:    `"op":"gt","value":0`,
+			wantEquivalent:  true,
+		},
+		{
+			name:            "fractional value",
+			configObjective: "op: lt\n      value: 0.25",
+			apiObjective:    `"op":"lt","value":0.25`,
+			wantEquivalent:  true,
+		},
+		{
+			name:            "op edit",
+			configObjective: "op: lt\n      value: 500",
+			apiObjective:    `"op":"lte","value":500`,
+			wantEquivalent:  false,
+		},
+		{
+			name:            "value edit",
+			configObjective: "op: lte\n      value: 400",
+			apiObjective:    `"op":"lte","value":500`,
+			wantEquivalent:  false,
+		},
+		{
+			name:            "value removal",
+			configObjective: "op: lte",
+			apiObjective:    `"op":"lte","value":500`,
+			wantEquivalent:  false,
+		},
+		{
+			name:            "time slice window edit",
+			configObjective: "op: lte\n      value: 500\n      timeSliceWindow: 5m",
+			apiObjective:    `"op":"lte","value":500,"timeSliceWindow":"1m"`,
+			wantEquivalent:  false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := thresholdSLOConfig(tt.configObjective)
+			apiResponse := thresholdSLOAPIResponse(tt.apiObjective)
+
+			equivalent, err := SLOYAMLEquivalent(config, apiResponse, nil)
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantEquivalent, equivalent, "config:\n%s\napiResponse:\n%s", config, apiResponse)
+		})
+	}
+}
+
 func TestSLOYAMLEquivalent_InvalidYAML(t *testing.T) {
 	_, err := SLOYAMLEquivalent("invalid: : yaml", sloYAMLWithMetadata(t, nil, nil), nil)
 
@@ -231,4 +313,36 @@ func sloYAMLWithMetadata(t *testing.T, labels, annotations map[string]interface{
 	require.NoError(t, err)
 
 	return string(document)
+}
+
+func thresholdSLOConfig(objective string) string {
+	return `apiVersion: openslo.com/v1
+kind: SLO
+metadata:
+  name: checkout-p99-latency
+  annotations:
+    dash0.com/display-name: Checkout p99 latency
+spec:
+  service: checkout
+  budgetingMethod: Timeslices
+  indicator:
+    spec:
+      thresholdMetric:
+        metricSource:
+          type: Prometheus
+          spec:
+            query: 'histogram_quantile(0.99, sum(rate({otel_metric_name="http.server.request.duration", service_name="checkout"}[1m]))) * 1000'
+  objectives:
+    - displayName: "checkout: p99 at most 500 ms"
+      target: 0.99
+      ` + objective + "\n"
+}
+
+func thresholdSLOAPIResponse(objective string) string {
+	return `{"apiVersion":"openslo.com/v1","kind":"SLO","metadata":{"name":"checkout-p99-latency",` +
+		`"labels":{"dash0.com/dataset":"default","dash0.com/id":"slo_01m9t3j6nwek4vbqeg81gptq2p","dash0.com/origin":"tf_09083f3b","dash0.com/source":"terraform","dash0.com/version":"1"},` +
+		`"annotations":{"dash0.com/built-in-alert-enabled":"true","dash0.com/created-at":"2026-12-14T11:03:49Z","dash0.com/display-name":"Checkout p99 latency","dash0.com/enabled":"true","dash0.com/updated-at":"2026-12-14T11:03:49Z","dash0.com/window-start":"2026-12-14T11:03:49Z"}},` +
+		`"spec":{"budgetingMethod":"Timeslices","service":"checkout",` +
+		`"indicator":{"spec":{"thresholdMetric":{"metricSource":{"spec":{"query":"histogram_quantile(0.99, sum(rate({otel_metric_name=\"http.server.request.duration\", service_name=\"checkout\"}[1m]))) * 1000"},"type":"Prometheus"}}}},` +
+		`"objectives":[{"displayName":"checkout: p99 at most 500 ms","target":0.99,` + objective + `}]}}`
 }
