@@ -7,7 +7,7 @@ change_type: enhancement
 component: provider
 
 # A brief description of the change. Surround your text with quotes ("") if it needs to start with a backtick (`).
-note: The provider accepts the new `dash0_sk_` secret and `dash0_pk_` public auth tokens, as well as `auth_` and `dash0_at_` tokens.
+note: The provider accepts the new `dash0_sk_` secret auth tokens, as well as `auth_` and `dash0_at_` tokens.
 
 # Mandatory: One or more tracking issues related to the change. You can use the PR number here if no issue exists.
 issues: [246]
@@ -17,7 +17,7 @@ issues: [246]
 # Use pipe (|) for multiline entries.
 subtext: |
   Older provider versions reject `dash0_sk_` tokens with an `Invalid Dash0 Auth Token` error.
-  The Dash0 API rejects public tokens, so use a `dash0_sk_` or `auth_` token for the provider.
+  The provider rejects the new `dash0_pk_` public tokens with a clear error, because they only send Web SDK data and the Dash0 API rejects them.
 
 # If your change doesn't affect end users or the exported elements of any package,
 # you should instead start your pull request title with "chore" or use the "Skip Changelog" label.

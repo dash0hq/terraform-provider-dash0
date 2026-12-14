@@ -287,7 +287,6 @@ func TestDash0Provider_Configure_AcceptsEveryDash0TokenPrefix(t *testing.T) {
 		"auth_static-token",
 		"dash0_at_oauth-access-token",
 		"dash0_sk_secret-token",
-		"dash0_pk_public-token",
 	} {
 		t.Run(token, func(t *testing.T) {
 			clearCredentialEnv(t)
@@ -325,9 +324,25 @@ func TestDash0Provider_Configure_RejectsUnknownTokenPrefix(t *testing.T) {
 			require.Len(t, resp.Diagnostics.Errors(), 1)
 			assert.Equal(t, "Invalid Dash0 Auth Token", resp.Diagnostics.Errors()[0].Summary())
 			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(),
-				"'auth_', 'dash0_sk_', 'dash0_pk_' or 'dash0_at_'")
+				"'auth_', 'dash0_sk_' or 'dash0_at_'")
 		})
 	}
+}
+
+func TestDash0Provider_Configure_RejectsPublicToken(t *testing.T) {
+	clearCredentialEnv(t)
+
+	p := &dash0Provider{}
+	req := provider.ConfigureRequest{
+		Config: providerTestConfig(strPtr("https://api.example.com"), strPtr("dash0_pk_public-token"), nil, nil),
+	}
+	resp := &provider.ConfigureResponse{}
+	p.Configure(context.Background(), req, resp)
+
+	require.Len(t, resp.Diagnostics.Errors(), 1)
+	assert.Equal(t, "Invalid Dash0 Auth Token", resp.Diagnostics.Errors()[0].Summary())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "Public tokens (`dash0_pk_`) only send Web SDK data")
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "secret token (`dash0_sk_` or `auth_`)")
 }
 
 func TestIsOAuthAccessToken_KeysOnDash0AtOnly(t *testing.T) {

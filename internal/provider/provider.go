@@ -78,7 +78,7 @@ func providerSchema() schema.Schema {
 			"auth_token": schema.StringAttribute{
 				Optional:    true,
 				Sensitive:   true,
-				Description: "The API auth token for Dash0. Secret tokens (prefixed `dash0_sk_`, or `auth_` for older tokens) can be created in [Dash0 Settings > Auth Tokens](https://app.dash0.com/goto/settings/auth-tokens). Public tokens (prefixed `dash0_pk_`) only send Web SDK data, so the Dash0 API rejects them. OAuth access tokens (prefixed `dash0_at_`) are obtained via `dash0 auth login`. If omitted, the DASH0_AUTH_TOKEN environment variable is used.",
+				Description: "The API auth token for Dash0. Secret tokens (prefixed `dash0_sk_`, or `auth_` for older tokens) can be created in [Dash0 Settings > Auth Tokens](https://app.dash0.com/goto/settings/auth-tokens). Public tokens (prefixed `dash0_pk_`) only send Web SDK data, so the provider rejects them. OAuth access tokens (prefixed `dash0_at_`) are obtained via `dash0 auth login`. If omitted, the DASH0_AUTH_TOKEN environment variable is used.",
 			},
 			"otlp_url": schema.StringAttribute{
 				Optional:    true,
@@ -313,21 +313,20 @@ func resolveDataset(ctx context.Context, cfg *providerConfigModel, profileCfg *d
 }
 
 // isOAuthAccessToken reports whether token is an OAuth access token
-// (`dash0_at_` prefix) rather than a static token (`auth_`, `dash0_sk_` or
-// `dash0_pk_` prefix). The Dash0 client trusts authInfo.isOAuth instead of
+// (`dash0_at_` prefix) rather than a static token (`auth_` or `dash0_sk_`
+// prefix). The Dash0 client trusts authInfo.isOAuth instead of
 // re-deriving it.
 func isOAuthAccessToken(token string) bool {
 	return strings.HasPrefix(token, dash0.AuthTokenPrefixOAuth)
 }
 
 // hasDash0AuthTokenPrefix reports whether token starts with a prefix the Dash0
-// API client accepts, so a malformed token fails at Configure rather than on
-// the first API call.
+// API accepts, so a malformed token fails at Configure rather than on the
+// first API call.
 func hasDash0AuthTokenPrefix(token string) bool {
 	for _, prefix := range []string{
 		dash0.AuthTokenPrefixStatic,
 		dash0.AuthTokenPrefixSecret,
-		dash0.AuthTokenPrefixPublic,
 		dash0.AuthTokenPrefixOAuth,
 	} {
 		if strings.HasPrefix(token, prefix) {
@@ -385,10 +384,18 @@ func (p *dash0Provider) Configure(ctx context.Context, req provider.ConfigureReq
 				"attribute, or as the active profile in `~/.dash0`).",
 		)
 	}
-	if auth.token != "" && !hasDash0AuthTokenPrefix(auth.token) {
+	switch {
+	case auth.token == "":
+	case strings.HasPrefix(auth.token, dash0.AuthTokenPrefixPublic):
 		resp.Diagnostics.AddError(
 			"Invalid Dash0 Auth Token",
-			"The auth token must start with 'auth_', 'dash0_sk_', 'dash0_pk_' or 'dash0_at_'. Check your DASH0_AUTH_TOKEN environment variable or provider configuration.",
+			"Public tokens (`dash0_pk_`) only send Web SDK data, and the Dash0 API rejects them. "+
+				"Use a secret token (`dash0_sk_` or `auth_`) in your DASH0_AUTH_TOKEN environment variable or provider configuration.",
+		)
+	case !hasDash0AuthTokenPrefix(auth.token):
+		resp.Diagnostics.AddError(
+			"Invalid Dash0 Auth Token",
+			"The auth token must start with 'auth_', 'dash0_sk_' or 'dash0_at_'. Check your DASH0_AUTH_TOKEN environment variable or provider configuration.",
 		)
 	}
 
