@@ -96,6 +96,7 @@ else
     test_provider_empty_attributes.sh
     test_provider_with_profile_attribute_and_env_overrides.sh
     test_check_rule.sh
+    test_check_rule_zero_threshold.sh
     test_dashboard.sh
     test_recording_rule.sh
     test_synthetic_check.sh
