@@ -558,7 +558,7 @@ spec:
 			wantErr:    false,
 		},
 		{
-			name: "equivalent when one has zero threshold annotations and other omits them",
+			name: "NOT equivalent when one has zero threshold annotations and other omits them",
 			yaml1: `
 spec:
   groups:
@@ -574,6 +574,44 @@ spec:
     - rules:
         - annotations:
             summary: Test
+`,
+			equivalent: false,
+			wantErr:    false,
+		},
+		{
+			name: "NOT equivalent when a zero threshold moves from critical to degraded",
+			yaml1: `
+spec:
+  groups:
+    - rules:
+        - annotations:
+            dash0-threshold-critical: "0"
+`,
+			yaml2: `
+spec:
+  groups:
+    - rules:
+        - annotations:
+            dash0-threshold-degraded: "0"
+`,
+			equivalent: false,
+			wantErr:    false,
+		},
+		{
+			name: "equivalent when zero threshold is quoted in one and unquoted in the other",
+			yaml1: `
+spec:
+  groups:
+    - rules:
+        - annotations:
+            dash0-threshold-critical: "0"
+`,
+			yaml2: `
+spec:
+  groups:
+    - rules:
+        - annotations:
+            dash0-threshold-critical: 0
 `,
 			equivalent: true,
 			wantErr:    false,

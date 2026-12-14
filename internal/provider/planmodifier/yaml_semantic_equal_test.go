@@ -277,6 +277,36 @@ spec:
 `),
 			description: "Should use state value for complex nested structures with formatting differences",
 		},
+		{
+			name: "config omits zero threshold that state has - drift detected",
+			configValue: types.StringValue(`
+spec:
+  groups:
+    - name: test
+      rules:
+        - alert: TestAlert
+          expr: sum(queue_depth) > $__threshold
+`),
+			stateValue: types.StringValue(`
+spec:
+  groups:
+    - name: test
+      rules:
+        - alert: TestAlert
+          expr: sum(queue_depth) > $__threshold
+          annotations:
+            dash0-threshold-critical: "0"
+`),
+			expectedPlan: types.StringValue(`
+spec:
+  groups:
+    - name: test
+      rules:
+        - alert: TestAlert
+          expr: sum(queue_depth) > $__threshold
+`),
+			description: "A zero threshold is a real value, so removing it from config must show in the plan",
+		},
 	}
 
 	for _, tt := range tests {

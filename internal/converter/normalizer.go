@@ -145,22 +145,15 @@ func stringifyMapValues(m map[string]interface{}) {
 // removeDefaultAnnotationValues removes annotations whose values match the defaults
 // used by the check rule round-trip conversion. This ensures that explicitly setting
 // a default value is treated as semantically equivalent to omitting the annotation.
-//   - dash0-threshold-critical: "0" and dash0-threshold-degraded: "0" are removed
-//     because zero-value thresholds are omitted during the Dash0 JSON → Prometheus YAML conversion.
 //   - dash0-enabled: "true" is removed because true is the default and is omitted
 //     during the Dash0 JSON → Prometheus YAML conversion (see check_rule.go).
+//
+// Zero thresholds (dash0-threshold-critical / dash0-threshold-degraded: "0") are kept:
+// 0 is a real threshold, an expression using $__threshold needs it, and the API client
+// writes it on read since v1.41.0.
 func removeDefaultAnnotationValues(annotations map[string]interface{}) {
-	for key, value := range annotations {
-		strVal, ok := value.(string)
-		if !ok {
-			continue
-		}
-		if (key == "dash0-threshold-critical" || key == "dash0-threshold-degraded") && strVal == "0" {
-			delete(annotations, key)
-		}
-		if key == "dash0-enabled" && strVal == "true" {
-			delete(annotations, key)
-		}
+	if value, ok := annotations["dash0-enabled"].(string); ok && value == "true" {
+		delete(annotations, "dash0-enabled")
 	}
 }
 

@@ -202,6 +202,51 @@ spec:
 			expectWarning:     false,
 		},
 		{
+			// Upgrade from a provider that dropped zero thresholds on read
+			// (GitHub issue #224): state has no annotation, the API stores
+			// failed: 0, so Read must refresh state and the next plan shows
+			// the diff against a config without the annotation.
+			name: "upgrade - state without zero threshold, API has it - should update state",
+			stateYaml: `
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+spec:
+  groups:
+    - name: TestGroup
+      interval: 1m0s
+      rules:
+        - alert: TestAlert
+          expr: "vector(1) > $__threshold"
+          for: 1m0s
+          annotations:
+            summary: "test"
+          labels:
+            severity: warning
+`,
+			apiResponseYaml: `
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  labels:
+    dash0.com/origin: test-check-rule
+spec:
+  groups:
+    - name: TestGroup
+      interval: 1m0s
+      rules:
+        - alert: TestAlert
+          expr: "vector(1) > $__threshold"
+          for: 1m0s
+          annotations:
+            summary: "test"
+            dash0-threshold-critical: "0"
+          labels:
+            severity: warning
+`,
+			expectYamlUpdated: true,
+			expectWarning:     false,
+		},
+		{
 			name:              "invalid YAML response - should update and warn",
 			apiResponseYaml:   `not valid yaml {`,
 			expectYamlUpdated: true,
