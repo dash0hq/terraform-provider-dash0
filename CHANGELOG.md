@@ -6,6 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 <!-- next version -->
 
+## 1.28.0
+
+
+### Breaking Changes
+
+
+- `check_rules`: `dash0_check_rule` keeps a threshold of `0` on read, plan and update, so the first plan after upgrading shows a diff for a rule whose threshold in Dash0 is `0` but whose YAML has no threshold annotation. (#224) (#224)
+  To keep a clean plan, add the annotation with the value from Dash0, for example `dash0-threshold-critical: "0"`, before you apply.
+  Applying the diff without it fails with a 400 when the expression uses `$__threshold`, and otherwise removes the threshold from Dash0.
+  Before, the provider dropped a zero threshold on read and in plans, so a rule whose expression uses `$__threshold` failed its next update with a 400, and adding, removing or moving a zero threshold between critical and degraded never showed in the plan.
+  
+
+
+### Enhancements
+
+
+- `slos`: `dash0_slo` documents threshold SLOs, which use a `thresholdMetric` indicator with `Timeslices` budgeting and set `op` and `value` on the objective. (#244)
+  The resource documentation has an example.
+  Tests now check that `terraform plan` shows no changes after an apply or an import of such an SLO, and shows a change when `op` or `value` changes.
+  
+
+
+### Bug Fixes
+
+
+- `datasets`: `dash0_dataset` keeps `spec.retention.sessionReplays` on read and write, and a dataset YAML that omits it no longer shows a diff for the value Dash0 fills in. (#245) (#245)
+
 ## 1.27.0
 
 

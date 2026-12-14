@@ -1,5 +1,0 @@
-change_type: bug_fix
-component: datasets
-note: "`dash0_dataset` keeps `spec.retention.sessionReplays` on read and write, and a dataset YAML that omits it no longer shows a diff for the value Dash0 fills in. (#245)"
-issues: [245]
-subtext:
