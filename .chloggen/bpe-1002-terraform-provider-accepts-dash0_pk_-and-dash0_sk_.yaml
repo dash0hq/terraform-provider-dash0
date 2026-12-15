@@ -18,6 +18,7 @@ issues: [246]
 subtext: |
   Older provider versions reject `dash0_sk_` tokens with an `Invalid Dash0 Auth Token` error.
   The provider rejects the new `dash0_pk_` public tokens with a clear error, because they only send Web SDK data and the Dash0 API rejects them.
+  The provider no longer checks other token prefixes, so future Dash0 token types work without a provider upgrade.
 
 # If your change doesn't affect end users or the exported elements of any package,
 # you should instead start your pull request title with "chore" or use the "Skip Changelog" label.

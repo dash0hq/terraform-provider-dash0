@@ -320,22 +320,6 @@ func isOAuthAccessToken(token string) bool {
 	return strings.HasPrefix(token, dash0.AuthTokenPrefixOAuth)
 }
 
-// hasDash0AuthTokenPrefix reports whether token starts with a prefix the Dash0
-// API accepts, so a malformed token fails at Configure rather than on the
-// first API call.
-func hasDash0AuthTokenPrefix(token string) bool {
-	for _, prefix := range []string{
-		dash0.AuthTokenPrefixStatic,
-		dash0.AuthTokenPrefixSecret,
-		dash0.AuthTokenPrefixOAuth,
-	} {
-		if strings.HasPrefix(token, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
 // Configure prepares a Dash0 API client for data sources and resources.
 func (p *dash0Provider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
 	// Read provider config that may be set in the provider block
@@ -384,21 +368,6 @@ func (p *dash0Provider) Configure(ctx context.Context, req provider.ConfigureReq
 				"attribute, or as the active profile in `~/.dash0`).",
 		)
 	}
-	switch {
-	case auth.token == "":
-	case strings.HasPrefix(auth.token, dash0.AuthTokenPrefixPublic):
-		resp.Diagnostics.AddError(
-			"Invalid Dash0 Auth Token",
-			"Public tokens (`dash0_pk_`) only send Web SDK data, and the Dash0 API rejects them. "+
-				"Use a secret token (`dash0_sk_` or `auth_`) in your DASH0_AUTH_TOKEN environment variable or provider configuration.",
-		)
-	case !hasDash0AuthTokenPrefix(auth.token):
-		resp.Diagnostics.AddError(
-			"Invalid Dash0 Auth Token",
-			"The auth token must start with 'auth_', 'dash0_sk_' or 'dash0_at_'. Check your DASH0_AUTH_TOKEN environment variable or provider configuration.",
-		)
-	}
-
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -444,16 +413,26 @@ func (p *dash0Provider) Configure(ctx context.Context, req provider.ConfigureReq
 		// dash0_deployment_event actions, not every resource and data source.
 		// Retry without it and downgrade to a warning; if construction still
 		// fails, the error is unrelated to OTLP and must surface below as before.
-		resp.Diagnostics.AddWarning(
-			"Invalid Dash0 OTLP Endpoint",
-			fmt.Sprintf(
-				"The configured OTLP endpoint is invalid and will be ignored: %s\n\n"+
-					"Resources and data sources are unaffected, but the dash0_log_event and "+
-					"dash0_deployment_event actions will fail if invoked.",
-				err,
-			),
+		withoutOTLP, retryErr := client.NewDash0Client(auth.url, auth.tokenProvider(), auth.isOAuth, p.version, maxRetries, "")
+		if retryErr == nil {
+			resp.Diagnostics.AddWarning(
+				"Invalid Dash0 OTLP Endpoint",
+				fmt.Sprintf(
+					"The configured OTLP endpoint is invalid and will be ignored: %s\n\n"+
+						"Resources and data sources are unaffected, but the dash0_log_event and "+
+						"dash0_deployment_event actions will fail if invoked.",
+					err,
+				),
+			)
+		}
+		dash0Client, err = withoutOTLP, retryErr
+	}
+	if errors.Is(err, dash0.ErrPublicAuthToken) {
+		resp.Diagnostics.AddError(
+			"Invalid Dash0 Auth Token",
+			err.Error()+". Check your DASH0_AUTH_TOKEN environment variable or provider configuration.",
 		)
-		dash0Client, err = client.NewDash0Client(auth.url, auth.tokenProvider(), auth.isOAuth, p.version, maxRetries, "")
+		return
 	}
 	if err != nil {
 		resp.Diagnostics.AddError(
