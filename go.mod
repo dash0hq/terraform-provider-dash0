@@ -3,7 +3,7 @@ module github.com/dash0hq/terraform-provider-dash0
 go 1.26.10
 
 require (
-	github.com/dash0hq/dash0-api-client-go v1.41.1-0.20261214164957-0df13c6b82ba
+	github.com/dash0hq/dash0-api-client-go v1.41.1-0.20261215192415-a3eb723743f1
 	github.com/google/go-cmp v0.7.0
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/terraform-plugin-docs v0.25.0
