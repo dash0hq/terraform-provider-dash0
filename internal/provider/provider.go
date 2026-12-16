@@ -439,7 +439,7 @@ func (p *dash0Provider) Configure(ctx context.Context, req provider.ConfigureReq
 		}
 		dash0Client, err = withoutOTLP, retryErr
 	}
-	if errors.Is(err, dash0.ErrPublicAuthToken) {
+	if errors.Is(err, dash0.ErrPublicAuthToken) || errors.Is(err, dash0.ErrInvalidAuthToken) {
 		resp.Diagnostics.AddError(
 			"Invalid Dash0 Auth Token",
 			err.Error()+". The token came from "+auth.tokenSource+". "+

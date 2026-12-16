@@ -399,6 +399,50 @@ func TestDash0Provider_Configure_PublicTokenErrorNamesTokenSources(t *testing.T)
 	}
 }
 
+func TestDash0Provider_Configure_MalformedTokenErrorNamesTokenSource(t *testing.T) {
+	for name, tc := range map[string]struct {
+		token       string
+		fromProfile bool
+		usedSource  string
+	}{
+		"trailing newline from the provider attribute": {
+			token:      "dash0_sk_secret-token\n",
+			usedSource: "the `auth_token` provider attribute",
+		},
+		"Bearer prefix from the provider attribute": {
+			token:      "Bearer dash0_sk_secret-token",
+			usedSource: "the `auth_token` provider attribute",
+		},
+		"Bearer prefix from a CLI profile": {
+			token:       "Bearer dash0_sk_secret-token",
+			fromProfile: true,
+			usedSource:  `the dash0 CLI profile "bearer"`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clearCredentialEnv(t)
+			authToken := strPtr(tc.token)
+			if tc.fromProfile {
+				authToken = nil
+				setupCLIConfigDir(t, "bearer", `{"profiles": [{"name": "bearer", "configuration": {"apiUrl": "https://api.example.com", "authToken": "`+tc.token+`"}}]}`)
+			}
+
+			p := &dash0Provider{}
+			req := provider.ConfigureRequest{
+				Config: providerTestConfig(strPtr("https://api.example.com"), authToken, nil, nil),
+			}
+			resp := &provider.ConfigureResponse{}
+			p.Configure(context.Background(), req, resp)
+
+			require.Len(t, resp.Diagnostics.Errors(), 1)
+			assert.Equal(t, "Invalid Dash0 Auth Token", resp.Diagnostics.Errors()[0].Summary())
+			detail := resp.Diagnostics.Errors()[0].Detail()
+			assert.Contains(t, detail, dash0.ErrInvalidAuthToken.Error())
+			assert.Contains(t, detail, "The token came from "+tc.usedSource+".")
+		})
+	}
+}
+
 func TestIsOAuthAccessToken_KeysOnDash0AtOnly(t *testing.T) {
 	assert.True(t, isOAuthAccessToken("dash0_at_oauth-access-token"))
 	for _, token := range []string{"auth_static-token", "dash0_sk_secret-token", "dash0_pk_public-token"} {
