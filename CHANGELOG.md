@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 <!-- next version -->
 
+## 1.29.0
+
+
+### Enhancements
+
+
+- `provider`: The provider accepts the new `dash0_sk_` secret auth tokens, as well as `auth_` and `dash0_at_` tokens. (#246)
+  Provider versions before v1.29.0 reject `dash0_sk_` tokens with an `Invalid Dash0 Auth Token` error.
+  The provider rejects the new `dash0_pk_` public tokens with a clear error, because they only send Web SDK data and the Dash0 API rejects them.
+  A token with surrounding whitespace or a leading `Bearer ` is also reported as `Invalid Dash0 Auth Token`, and the error names where the token came from.
+  The provider no longer checks other token prefixes, so future Dash0 token types work without a provider upgrade.
+  
+
 ## 1.28.0
 
 
