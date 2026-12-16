@@ -2,6 +2,7 @@ package client
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -22,6 +23,53 @@ func TestUnmarshalSLO(t *testing.T) {
 func TestUnmarshalSLO_Invalid(t *testing.T) {
 	_, err := unmarshalSLO("not json")
 	assert.Error(t, err)
+}
+
+func TestSLO_BuiltInAlertAnnotations(t *testing.T) {
+	const storedSLO = `{"apiVersion":"openslo.com/v1","kind":"SLO","metadata":{"name":"checkout-availability",` +
+		`"annotations":{"dash0.com/built-in-alert-enabled":"false","dash0.com/enable-default-check-rules":"false","dash0.com/window-start":"2026-12-16T09:00:00Z"}},` +
+		`"spec":{"service":"checkout"}}`
+
+	sentBodies := make(chan []byte, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPut {
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			sentBodies <- body
+		}
+		_, _ = w.Write([]byte(storedSLO))
+	}))
+	t.Cleanup(server.Close)
+
+	inner, err := dash0.NewClient(
+		dash0.WithApiUrl(server.URL),
+		dash0.WithAuthToken("auth_test-token"),
+		dash0.WithUserAgent("test"),
+	)
+	require.NoError(t, err)
+	c := &dash0Client{inner: inner, apiURL: server.URL}
+
+	t.Run("update request", func(t *testing.T) {
+		err := c.UpdateSLO(t.Context(), "tf_checkout", `{"apiVersion":"openslo.com/v1","kind":"SLO","metadata":{"name":"checkout-availability","annotations":{"dash0.com/enable-default-check-rules":"false"}},"spec":{"service":"checkout"}}`, "default")
+		require.NoError(t, err)
+
+		assert.Equal(t, map[string]string{"dash0.com/enable-default-check-rules": "false"}, sloAnnotations(t, string(<-sentBodies)))
+	})
+
+	t.Run("read response", func(t *testing.T) {
+		got, err := c.GetSLO(t.Context(), "tf_checkout", "default")
+		require.NoError(t, err)
+
+		assert.Equal(t, map[string]string{
+			"dash0.com/built-in-alert-enabled":     "false",
+			"dash0.com/enable-default-check-rules": "false",
+			"dash0.com/window-start":               "2026-12-16T09:00:00Z",
+		}, sloAnnotations(t, got))
+	})
 }
 
 // TestResolveSLO verifies that ResolveSLO resolves the id by matching on origin
@@ -80,4 +128,15 @@ func TestResolveSLO(t *testing.T) {
 		assert.Equal(t, "", id)
 		assert.Equal(t, "", url)
 	})
+}
+
+func sloAnnotations(t *testing.T, sloJSON string) map[string]string {
+	t.Helper()
+	var document struct {
+		Metadata struct {
+			Annotations map[string]string `json:"annotations"`
+		} `json:"metadata"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(sloJSON), &document), "SLO JSON:\n%s", sloJSON)
+	return document.Metadata.Annotations
 }

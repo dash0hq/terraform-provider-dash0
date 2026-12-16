@@ -11,12 +11,14 @@ import (
 )
 
 const (
-	dash0MetadataKeyPrefix   = "dash0.com/"
-	sloDisplayNameAnnotation = "dash0.com/display-name"
+	dash0MetadataKeyPrefix               = "dash0.com/"
+	sloDisplayNameAnnotation             = "dash0.com/display-name"
+	sloEnableDefaultCheckRulesAnnotation = "dash0.com/enable-default-check-rules"
 )
 
 var storedDash0SLOAnnotations = []string{
 	sloDisplayNameAnnotation,
+	sloEnableDefaultCheckRulesAnnotation,
 	AnnotationEnabled,
 	AnnotationFolderPath,
 	AnnotationSharing,

@@ -71,6 +71,38 @@ func TestSLOYAMLEquivalent(t *testing.T) {
 			wantEquivalent: true,
 		},
 		{
+			name:           "built-in alert turned off",
+			annotationsB:   map[string]interface{}{"dash0.com/enable-default-check-rules": "false"},
+			wantEquivalent: false,
+		},
+		{
+			name:           "built-in alert turned on",
+			annotationsB:   map[string]interface{}{"dash0.com/enable-default-check-rules": "true"},
+			wantEquivalent: false,
+		},
+		{
+			name:           "built-in alert edit",
+			annotationsA:   map[string]interface{}{"dash0.com/enable-default-check-rules": "true"},
+			annotationsB:   map[string]interface{}{"dash0.com/enable-default-check-rules": "false"},
+			wantEquivalent: false,
+		},
+		{
+			name:           "same built-in alert annotation",
+			annotationsA:   map[string]interface{}{"dash0.com/enable-default-check-rules": "false"},
+			annotationsB:   map[string]interface{}{"dash0.com/enable-default-check-rules": "false", "dash0.com/built-in-alert-enabled": "false"},
+			wantEquivalent: true,
+		},
+		{
+			name:           "empty built-in alert annotation",
+			annotationsA:   map[string]interface{}{"dash0.com/enable-default-check-rules": ""},
+			wantEquivalent: true,
+		},
+		{
+			name:           "built-in alert state",
+			annotationsB:   map[string]interface{}{"dash0.com/built-in-alert-enabled": "false"},
+			wantEquivalent: true,
+		},
+		{
 			name:           "folder path edit",
 			annotationsA:   map[string]interface{}{"dash0.com/folder-path": "/payments"},
 			annotationsB:   map[string]interface{}{"dash0.com/folder-path": "/checkout"},

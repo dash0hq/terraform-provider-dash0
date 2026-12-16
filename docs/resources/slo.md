@@ -22,6 +22,10 @@ resource "dash0_slo" "checkout_availability" {
 # a single objective, an inline `ratioMetric` indicator with `Occurrences`
 # budgeting or an inline `thresholdMetric` indicator with `Timeslices`
 # budgeting, and a rolling 28d (4w) window.
+#
+# `dash0.com/enable-default-check-rules: "false"` turns off the SLO's built-in
+# burn-rate check rule, and `"true"` turns it on. Without the annotation, a new
+# SLO gets the check rule and an update keeps its current state.
 resource "dash0_slo" "checkout_latency" {
   dataset = "default"
 
@@ -33,6 +37,7 @@ metadata:
   annotations:
     dash0.com/display-name: Checkout latency
     dash0.com/enabled: "true"
+    dash0.com/enable-default-check-rules: "false"
 spec:
   description: 99 percent of checkout HTTP requests complete under 500ms over a rolling 28-day window.
   service: checkout
@@ -102,7 +107,7 @@ YAML
 
 ### Required
 
-- `slo_yaml` (String) The SLO definition in [OpenSLO](https://openslo.com) v1 YAML format (`apiVersion: openslo.com/v1`, `kind: SLO`), specifying the objective target, service level indicator, budgeting method, and time window. See [Create SLOs](https://dash0.com/docs/dash0/monitoring/alerting/create-slos) for the available options. The indicator is either a `ratioMetric` with `budgetingMethod: Occurrences`, or a `thresholdMetric` with `budgetingMethod: Timeslices`, whose objective also sets `op` and `value` (see [Threshold SLIs with time slices](https://dash0.com/docs/dash0/monitoring/alerting/create-slos#threshold-slis-with-time-slices)). Changes to user-defined labels and annotations, and to the `dash0.com/display-name`, `dash0.com/enabled`, `dash0.com/folder-path` and `dash0.com/sharing` annotations, trigger a resource update; a missing `dash0.com/enabled` annotation counts as `"true"`. Labels and annotations with any other `dash0.com/` key are managed by the server and ignored during drift detection.
+- `slo_yaml` (String) The SLO definition in [OpenSLO](https://openslo.com) v1 YAML format (`apiVersion: openslo.com/v1`, `kind: SLO`), specifying the objective target, service level indicator, budgeting method, and time window. See [Create SLOs](https://dash0.com/docs/dash0/monitoring/alerting/create-slos) for the available options. The indicator is either a `ratioMetric` with `budgetingMethod: Occurrences`, or a `thresholdMetric` with `budgetingMethod: Timeslices`, whose objective also sets `op` and `value` (see [Threshold SLIs with time slices](https://dash0.com/docs/dash0/monitoring/alerting/create-slos#threshold-slis-with-time-slices)). Changes to user-defined labels and annotations, and to the `dash0.com/display-name`, `dash0.com/enabled`, `dash0.com/enable-default-check-rules`, `dash0.com/folder-path` and `dash0.com/sharing` annotations, trigger a resource update; a missing `dash0.com/enabled` annotation counts as `"true"`. Set `dash0.com/enable-default-check-rules` to `"true"` or `"false"`, in quotes, to turn the SLO's built-in burn-rate check rule on or off. Without this annotation, a new SLO gets the check rule and an update keeps the current state. So removing the annotation does not change the check rule, and an SLO created before built-in check rules were available keeps it off until the annotation is `"true"`. The provider compares this annotation as written, so adding it with `"true"` is a change. The read-only `dash0.com/built-in-alert-enabled` annotation shows the current state. Labels and annotations with any other `dash0.com/` key, such as `dash0.com/built-in-alert-enabled` and `dash0.com/window-start`, are managed by the server and ignored during drift detection.
 
 ### Optional
 
