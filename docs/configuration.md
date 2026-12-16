@@ -30,7 +30,7 @@ Environment variables take precedence over the equivalent `provider` block attri
 
 ¹ Required unless credentials are supplied through the `provider` block or a Dash0 CLI profile.
 
-~> **Note:** Older provider versions reject `dash0_sk_` tokens with an `Invalid Dash0 Auth Token` error; upgrade the provider if you see this error with a `dash0_sk_` token.
+~> **Note:** Support for `dash0_sk_` tokens was added in version [v1.29.0](https://github.com/dash0hq/terraform-provider-dash0/releases/tag/v1.29.0). Earlier versions reject them with an `Invalid Dash0 Auth Token` error, so upgrade the provider if you see this error with a `dash0_sk_` token.
 
 ## Credential resolution order
 

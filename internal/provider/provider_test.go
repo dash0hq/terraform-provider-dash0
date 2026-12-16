@@ -353,6 +353,52 @@ func TestDash0Provider_Configure_RejectsPublicToken(t *testing.T) {
 	}
 }
 
+func TestDash0Provider_Configure_PublicTokenErrorNamesTokenSources(t *testing.T) {
+	const publicToken = "dash0_pk_public-token"
+	for name, tc := range map[string]struct {
+		setup      func(t *testing.T)
+		authToken  *string
+		usedSource string
+	}{
+		"environment variable": {
+			setup:      func(t *testing.T) { t.Setenv("DASH0_AUTH_TOKEN", publicToken) },
+			usedSource: "the DASH0_AUTH_TOKEN environment variable",
+		},
+		"provider attribute": {
+			authToken:  strPtr(publicToken),
+			usedSource: "the `auth_token` provider attribute",
+		},
+		"CLI profile": {
+			setup: func(t *testing.T) {
+				setupCLIConfigDir(t, "public", `{"profiles": [{"name": "public", "configuration": {"apiUrl": "https://api.example.com", "authToken": "`+publicToken+`"}}]}`)
+			},
+			usedSource: `the dash0 CLI profile "public"`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clearCredentialEnv(t)
+			if tc.setup != nil {
+				tc.setup(t)
+			}
+
+			p := &dash0Provider{}
+			req := provider.ConfigureRequest{
+				Config: providerTestConfig(strPtr("https://api.example.com"), tc.authToken, nil, nil),
+			}
+			resp := &provider.ConfigureResponse{}
+			p.Configure(context.Background(), req, resp)
+
+			require.Len(t, resp.Diagnostics.Errors(), 1)
+			assert.Equal(t, "Invalid Dash0 Auth Token", resp.Diagnostics.Errors()[0].Summary())
+			detail := resp.Diagnostics.Errors()[0].Detail()
+			assert.Contains(t, detail, "The token came from "+tc.usedSource+".")
+			for _, source := range []string{"DASH0_AUTH_TOKEN", "`auth_token`", "dash0 CLI profile"} {
+				assert.Contains(t, detail, source)
+			}
+		})
+	}
+}
+
 func TestIsOAuthAccessToken_KeysOnDash0AtOnly(t *testing.T) {
 	assert.True(t, isOAuthAccessToken("dash0_at_oauth-access-token"))
 	for _, token := range []string{"auth_static-token", "dash0_sk_secret-token", "dash0_pk_public-token"} {

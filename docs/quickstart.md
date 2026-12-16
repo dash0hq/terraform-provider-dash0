@@ -18,7 +18,7 @@ Export the credentials as environment variables in the shell where you will run 
 # Deep-link: https://app.dash0.com/goto/settings/endpoints?endpoint_type=api_http
 export DASH0_API_URL="https://api.us-west-2.aws.dash0.com"
 # Deep-link: https://app.dash0.com/goto/settings/auth-tokens — token starts with `dash0_sk_` (or `auth_` for older tokens).
-export DASH0_AUTH_TOKEN="auth_xxxx"
+export DASH0_AUTH_TOKEN="dash0_sk_xxxx"
 ```
 
 The provider also accepts credentials from `provider`-block attributes or a Dash0 CLI profile — see [Configuration](configuration) for all supported sources.

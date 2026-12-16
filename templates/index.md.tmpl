@@ -22,7 +22,7 @@ Credentials are resolved in this order:
 2. The `url` and `auth_token` provider attributes.
 3. A [dash0 CLI](https://github.com/dash0hq/dash0-cli) profile — the one named by the `profile` provider attribute, or the active profile in the CLI configuration directory if `profile` is unset.
 
-~> **Note:** Older provider versions reject `dash0_sk_` tokens with an `Invalid Dash0 Auth Token` error; upgrade the provider if you see this error with a `dash0_sk_` token.
+~> **Note:** Support for `dash0_sk_` tokens was added in version [v1.29.0](https://github.com/dash0hq/terraform-provider-dash0/releases/tag/v1.29.0). Earlier versions reject them with an `Invalid Dash0 Auth Token` error, so upgrade the provider if you see this error with a `dash0_sk_` token.
 
 ~> **Note:** The OTLP endpoint (`otlp_url` / `DASH0_OTLP_URL` / the profile's `otlpUrl`) follows the same order but resolves independently of the credentials, so a provider configured without it stays valid — only the `dash0_log_event` and `dash0_deployment_event` actions require it.
 

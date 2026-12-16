@@ -16,7 +16,7 @@ issues: [246]
 # These lines will be padded with 2 spaces and then inserted directly into the document.
 # Use pipe (|) for multiline entries.
 subtext: |
-  Older provider versions reject `dash0_sk_` tokens with an `Invalid Dash0 Auth Token` error.
+  Provider versions before v1.29.0 reject `dash0_sk_` tokens with an `Invalid Dash0 Auth Token` error.
   The provider rejects the new `dash0_pk_` public tokens with a clear error, because they only send Web SDK data and the Dash0 API rejects them.
   The provider no longer checks other token prefixes, so future Dash0 token types work without a provider upgrade.
 
