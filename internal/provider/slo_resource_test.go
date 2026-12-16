@@ -642,6 +642,95 @@ func TestSLOResource_ThresholdPlan(t *testing.T) {
 	}
 }
 
+func TestSLOResource_BuiltInAlertPlan(t *testing.T) {
+	schemaResp := &resource.SchemaResponse{}
+	(&SLOResource{}).Schema(context.Background(), resource.SchemaRequest{}, schemaResp)
+	sloYamlModifiers := schemaResp.Schema.Attributes["slo_yaml"].(schema.StringAttribute).PlanModifiers
+	require.Len(t, sloYamlModifiers, 1)
+
+	configWithBuiltInAlert := func(value string) string {
+		return editedThresholdSLOYaml(t,
+			"    dash0.com/display-name: Checkout p99 latency\n",
+			"    dash0.com/display-name: Checkout p99 latency\n    dash0.com/enable-default-check-rules: \""+value+"\"\n")
+	}
+	apiResponseWithBuiltInAlert := func(value, state string) string {
+		return editedThresholdSLOAPIResponse(t,
+			`"dash0.com/built-in-alert-enabled":"true",`,
+			`"dash0.com/built-in-alert-enabled":"`+state+`","dash0.com/enable-default-check-rules":"`+value+`",`)
+	}
+
+	tests := []struct {
+		name       string
+		config     string
+		state      string
+		wantUpdate bool
+	}{
+		{
+			name:       "alert turned off",
+			config:     configWithBuiltInAlert("false"),
+			state:      thresholdSLOYaml,
+			wantUpdate: true,
+		},
+		{
+			name:       "alert turned on",
+			config:     configWithBuiltInAlert("true"),
+			state:      configWithBuiltInAlert("false"),
+			wantUpdate: true,
+		},
+		{
+			name:       "true added",
+			config:     configWithBuiltInAlert("true"),
+			state:      thresholdSLOYaml,
+			wantUpdate: true,
+		},
+		{
+			name:       "annotation removed",
+			config:     thresholdSLOYaml,
+			state:      configWithBuiltInAlert("false"),
+			wantUpdate: true,
+		},
+		{
+			name:       "unchanged annotation",
+			config:     configWithBuiltInAlert("false"),
+			state:      configWithBuiltInAlert("false"),
+			wantUpdate: false,
+		},
+		{
+			name:       "annotation on imported state",
+			config:     configWithBuiltInAlert("false"),
+			state:      apiResponseWithBuiltInAlert("false", "false"),
+			wantUpdate: false,
+		},
+		{
+			name:       "alert turned off on imported state",
+			config:     configWithBuiltInAlert("false"),
+			state:      thresholdSLOAPIResponse,
+			wantUpdate: true,
+		},
+		{
+			name:       "alert off without the annotation on imported state",
+			config:     thresholdSLOYaml,
+			state:      editedThresholdSLOAPIResponse(t, `"dash0.com/built-in-alert-enabled":"true"`, `"dash0.com/built-in-alert-enabled":"false"`),
+			wantUpdate: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := planmodifier.StringRequest{
+				ConfigValue: types.StringValue(tt.config),
+				StateValue:  types.StringValue(tt.state),
+				PlanValue:   types.StringValue(tt.config),
+			}
+			resp := &planmodifier.StringResponse{PlanValue: req.PlanValue}
+
+			sloYamlModifiers[0].PlanModifyString(context.Background(), req, resp)
+
+			assert.Equal(t, tt.wantUpdate, !resp.PlanValue.Equal(req.StateValue), "planned slo_yaml:\n%s", resp.PlanValue.ValueString())
+		})
+	}
+}
+
 func TestSLOResource_Update(t *testing.T) {
 	ctx := context.Background()
 	mockClient := new(MockClient)

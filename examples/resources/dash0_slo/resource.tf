@@ -7,6 +7,10 @@ resource "dash0_slo" "checkout_availability" {
 # a single objective, an inline `ratioMetric` indicator with `Occurrences`
 # budgeting or an inline `thresholdMetric` indicator with `Timeslices`
 # budgeting, and a rolling 28d (4w) window.
+#
+# `dash0.com/enable-default-check-rules: "false"` turns off the SLO's built-in
+# burn-rate check rule, and `"true"` turns it on. Without the annotation, a new
+# SLO gets the check rule and an update keeps its current state.
 resource "dash0_slo" "checkout_latency" {
   dataset = "default"
 
@@ -18,6 +22,7 @@ metadata:
   annotations:
     dash0.com/display-name: Checkout latency
     dash0.com/enabled: "true"
+    dash0.com/enable-default-check-rules: "false"
 spec:
   description: 99 percent of checkout HTTP requests complete under 500ms over a rolling 28-day window.
   service: checkout

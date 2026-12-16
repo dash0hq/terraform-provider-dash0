@@ -52,6 +52,7 @@ metadata:
     dash0.com/updated-at: "2024-01-02T00:00:00Z"
     dash0.com/window-start: "2024-01-01T00:00:00Z"
     dash0.com/enabled: "true"
+    dash0.com/built-in-alert-enabled: "false"
 spec:
   service: checkout
   budgetingMethod: Occurrences
@@ -87,6 +88,41 @@ spec:
     - displayName: 99% availability
       target: 0.99
 `
+
+	yamlWithBuiltInAlertOff := `apiVersion: openslo.com/v1
+kind: SLO
+metadata:
+  name: checkout-availability
+  annotations:
+    dash0.com/enable-default-check-rules: "false"
+spec:
+  service: checkout
+  budgetingMethod: Occurrences
+  objectives:
+    - displayName: 99% availability
+      target: 0.99
+`
+
+	readWithBuiltInAlert := func(value string) string {
+		return `apiVersion: openslo.com/v1
+kind: SLO
+metadata:
+  name: checkout-availability
+  labels:
+    dash0.com/id: "test-uuid"
+    dash0.com/version: "3"
+  annotations:
+    dash0.com/built-in-alert-enabled: "` + value + `"
+    dash0.com/enable-default-check-rules: "` + value + `"
+    dash0.com/window-start: "2024-01-01T00:00:00Z"
+spec:
+  service: checkout
+  budgetingMethod: Occurrences
+  objectives:
+    - displayName: 99% availability
+      target: 0.99
+`
+	}
 
 	yamlWithSignificantChanges := `apiVersion: openslo.com/v1
 kind: SLO
@@ -125,6 +161,20 @@ spec:
 			name:              "user label edit outside terraform",
 			currentState:      baseYAML,
 			apiResponse:       yamlWithUserLabel,
+			expectStateUpdate: true,
+			expectWarning:     false,
+		},
+		{
+			name:              "built-in alert annotation as sent",
+			currentState:      yamlWithBuiltInAlertOff,
+			apiResponse:       readWithBuiltInAlert("false"),
+			expectStateUpdate: false,
+			expectWarning:     false,
+		},
+		{
+			name:              "built-in alert turned on outside terraform",
+			currentState:      yamlWithBuiltInAlertOff,
+			apiResponse:       readWithBuiltInAlert("true"),
 			expectStateUpdate: true,
 			expectWarning:     false,
 		},
