@@ -102,6 +102,7 @@ else
     test_synthetic_check.sh
     test_slo.sh
     test_slo_threshold.sh
+    test_slo_built_in_alert.sh
     test_view.sh
     test_notification_channel.sh
     test_spam_filter_v1alpha1.sh
