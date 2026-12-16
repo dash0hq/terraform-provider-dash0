@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"fmt"
 
 	dash0 "github.com/dash0hq/dash0-api-client-go"
@@ -18,11 +19,11 @@ type dash0Client struct {
 	// and produce an actionable diagnostic.
 	otlpURL string
 	// isOAuthToken records whether authToken is an OAuth access token
-	// (`dash0_at_` prefix) rather than a static token (`auth_` prefix). The
-	// Dash0 OTLP/HTTP ingress endpoint does not currently accept OAuth access
-	// tokens, even though the REST API does; SendLogEvent uses this to fail
-	// fast with an actionable diagnostic instead of a bare 401 from the
-	// server. Resolved by the caller (the provider already knows whether the
+	// (`dash0_at_` prefix) rather than a static token (`auth_` or `dash0_sk_`
+	// prefix). The Dash0 OTLP/HTTP ingress endpoint does not currently accept
+	// OAuth access tokens, even though the REST API does; SendLogEvent uses
+	// this to fail fast with an actionable diagnostic instead of a bare 401
+	// from the server. Resolved by the caller (the provider already knows whether the
 	// token came from an OAuth-enabled CLI profile) rather than re-derived
 	// here from the token's prefix, to avoid two sources of truth.
 	isOAuthToken bool
@@ -38,8 +39,9 @@ type dash0Client struct {
 // Terraform run. An access token is valid for 15 minutes, and a plan or apply
 // over a large configuration routinely takes longer than that; a token captured
 // once at Configure time would start failing with 401 partway through.
-// Credentials that cannot expire — a static `auth_*` token from the environment
-// or the provider block — are passed as a static provider.
+// Credentials that cannot expire — a static `auth_*` or `dash0_sk_*` token from
+// the environment or the provider block — are handed to the client as a token,
+// so the client rejects a malformed or public (`dash0_pk_*`) one up front.
 //
 // isOAuthToken is resolved by the caller (the provider already knows whether
 // the token came from an OAuth-enabled CLI profile) rather than derived here:
@@ -49,9 +51,13 @@ type dash0Client struct {
 // otlpURL is optional: when empty, SendLogEvent returns an error explaining
 // how to configure it, and all REST API operations are unaffected.
 func NewDash0Client(url string, authTokenProvider dash0.AuthTokenProvider, isOAuthToken bool, version string, maxRetries int, otlpURL string) (*dash0Client, error) {
+	authOption, err := authTokenOption(authTokenProvider, isOAuthToken)
+	if err != nil {
+		return nil, err
+	}
 	clientOpts := []dash0.ClientOption{
 		dash0.WithApiUrl(url),
-		dash0.WithAuthTokenProvider(authTokenProvider),
+		authOption,
 		dash0.WithUserAgent(fmt.Sprintf("Dash0 Terraform Provider/%s", version)),
 		dash0.WithMaxRetries(maxRetries),
 	}
@@ -70,4 +76,19 @@ func NewDash0Client(url string, authTokenProvider dash0.AuthTokenProvider, isOAu
 		isOAuthToken: isOAuthToken,
 		version:      version,
 	}, nil
+}
+
+// authTokenOption hands a static token to the API client as a token rather
+// than a provider, so the client checks it (shape, public token) in NewClient
+// and a bad token fails at Configure instead of on the first API call.
+// A static provider returns its token without I/O.
+func authTokenOption(authTokenProvider dash0.AuthTokenProvider, isOAuthToken bool) (dash0.ClientOption, error) {
+	if isOAuthToken {
+		return dash0.WithAuthTokenProvider(authTokenProvider), nil
+	}
+	token, err := authTokenProvider.AuthToken(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	return dash0.WithAuthToken(token), nil
 }

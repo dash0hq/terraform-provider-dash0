@@ -78,7 +78,7 @@ func providerSchema() schema.Schema {
 			"auth_token": schema.StringAttribute{
 				Optional:    true,
 				Sensitive:   true,
-				Description: "The API auth token for Dash0. Static tokens (prefixed `auth_`) can be created in [Dash0 Settings > Auth Tokens](https://app.dash0.com/goto/settings/auth-tokens). OAuth access tokens (prefixed `dash0_at_`) are obtained via `dash0 auth login`. If omitted, the DASH0_AUTH_TOKEN environment variable is used.",
+				Description: "The API auth token for Dash0. Secret tokens (prefixed `dash0_sk_`, or `auth_` for older tokens) can be created in [Dash0 Settings > Auth Tokens](https://app.dash0.com/goto/settings/auth-tokens). Public tokens (prefixed `dash0_pk_`) only send Web SDK data, so the provider rejects them. OAuth access tokens (prefixed `dash0_at_`) are obtained via `dash0 auth login`. If omitted, the DASH0_AUTH_TOKEN environment variable is used.",
 			},
 			"otlp_url": schema.StringAttribute{
 				Optional:    true,
@@ -148,19 +148,22 @@ func loadProfileConfiguration(ctx context.Context, profileName string) (*dash0Pr
 }
 
 // authInfo holds the resolved Dash0 URL, auth token, OTLP endpoint, and
-// whether the token originated from an OAuth-enabled CLI profile (in which
-// case the auth_ prefix validation is skipped).
+// whether the token is an OAuth access token.
+//
+// tokenSource names where the token came from, for error messages; it is empty
+// when no token was found.
 //
 // profileCfg is the CLI profile the credentials came from, or nil when they came
 // from the environment or the provider block. It is retained so the client can
 // be built around a refreshing token provider instead of the token snapshot in
 // the token field, which is only used for validation and logging.
 type authInfo struct {
-	url        string
-	token      string
-	otlpURL    string
-	isOAuth    bool
-	profileCfg *dash0Profiles.ResolvedConfiguration
+	url         string
+	token       string
+	otlpURL     string
+	isOAuth     bool
+	tokenSource string
+	profileCfg  *dash0Profiles.ResolvedConfiguration
 }
 
 // tokenProvider returns how the API client should authenticate.
@@ -208,10 +211,17 @@ func resolveAuthInfo(ctx context.Context, cfg *providerConfigModel) (authInfo, e
 
 	url := cmp.Or(getEnvURL(), attrURL)
 	authToken := cmp.Or(os.Getenv("DASH0_AUTH_TOKEN"), attrAuthToken)
+	tokenSource := ""
+	switch {
+	case os.Getenv("DASH0_AUTH_TOKEN") != "":
+		tokenSource = "the DASH0_AUTH_TOKEN environment variable"
+	case attrAuthToken != "":
+		tokenSource = "the `auth_token` provider attribute"
+	}
 	otlpURL := cmp.Or(os.Getenv("DASH0_OTLP_URL"), attrOtlpURL)
 
 	if url != "" && authToken != "" && otlpURL != "" {
-		return authInfo{url: url, token: authToken, otlpURL: otlpURL, isOAuth: isOAuthAccessToken(authToken)}, nil
+		return authInfo{url: url, token: authToken, otlpURL: otlpURL, isOAuth: isOAuthAccessToken(authToken), tokenSource: tokenSource}, nil
 	}
 
 	// Whether the credentials were already complete before consulting the CLI
@@ -243,9 +253,9 @@ func resolveAuthInfo(ctx context.Context, cfg *providerConfigModel) (authInfo, e
 					"error": err.Error(),
 				})
 			}
-			return authInfo{url: url, token: authToken, otlpURL: otlpURL, isOAuth: isOAuthAccessToken(authToken)}, nil
+			return authInfo{url: url, token: authToken, otlpURL: otlpURL, isOAuth: isOAuthAccessToken(authToken), tokenSource: tokenSource}, nil
 		}
-		return authInfo{url: url, token: authToken, otlpURL: otlpURL, isOAuth: isOAuthAccessToken(authToken)}, err
+		return authInfo{url: url, token: authToken, otlpURL: otlpURL, isOAuth: isOAuthAccessToken(authToken), tokenSource: tokenSource}, err
 	}
 
 	// urlFromProfile must be captured before url is possibly overwritten below:
@@ -256,8 +266,9 @@ func resolveAuthInfo(ctx context.Context, cfg *providerConfigModel) (authInfo, e
 	if url == "" {
 		url = profileCfg.ApiUrl()
 	}
-	if authToken == "" {
+	if authToken == "" && profileCfg.Token() != "" {
 		authToken = profileCfg.Token()
+		tokenSource = fmt.Sprintf("the dash0 CLI profile %q", profileCfg.ProfileName())
 	}
 	if otlpURL == "" && urlFromProfile {
 		otlpURL = profileCfg.OtlpUrl()
@@ -269,7 +280,7 @@ func resolveAuthInfo(ctx context.Context, cfg *providerConfigModel) (authInfo, e
 	// `auth_token` is just as much an OAuth access token as one resolved via
 	// a CLI profile. profileCfg is still retained so tokenProvider() can
 	// refresh it when it came from an OAuth-enabled profile.
-	return authInfo{url: url, token: authToken, otlpURL: otlpURL, isOAuth: isOAuthAccessToken(authToken), profileCfg: profileCfg}, nil
+	return authInfo{url: url, token: authToken, otlpURL: otlpURL, isOAuth: isOAuthAccessToken(authToken), tokenSource: tokenSource, profileCfg: profileCfg}, nil
 }
 
 // resolveDataset computes the provider-level default dataset that
@@ -314,11 +325,11 @@ func resolveDataset(ctx context.Context, cfg *providerConfigModel, profileCfg *d
 }
 
 // isOAuthAccessToken reports whether token is an OAuth access token
-// (`dash0_at_` prefix) rather than a static token (`auth_` prefix). This is
-// the sole place that inspects the token's prefix; the Dash0 client trusts
-// authInfo.isOAuth instead of re-deriving it.
+// (`dash0_at_` prefix) rather than a static token (`auth_` or `dash0_sk_`
+// prefix). The Dash0 client trusts authInfo.isOAuth instead of
+// re-deriving it.
 func isOAuthAccessToken(token string) bool {
-	return strings.HasPrefix(token, "dash0_at_")
+	return strings.HasPrefix(token, dash0.AuthTokenPrefixOAuth)
 }
 
 // Configure prepares a Dash0 API client for data sources and resources.
@@ -369,13 +380,6 @@ func (p *dash0Provider) Configure(ctx context.Context, req provider.ConfigureReq
 				"attribute, or as the active profile in `~/.dash0`).",
 		)
 	}
-	if auth.token != "" && !strings.HasPrefix(auth.token, "auth_") && !strings.HasPrefix(auth.token, "dash0_at_") {
-		resp.Diagnostics.AddError(
-			"Invalid Dash0 Auth Token",
-			"The auth token must start with 'auth_' or 'dash0_at_'. Check your DASH0_AUTH_TOKEN environment variable or provider configuration.",
-		)
-	}
-
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -421,16 +425,29 @@ func (p *dash0Provider) Configure(ctx context.Context, req provider.ConfigureReq
 		// dash0_deployment_event actions, not every resource and data source.
 		// Retry without it and downgrade to a warning; if construction still
 		// fails, the error is unrelated to OTLP and must surface below as before.
-		resp.Diagnostics.AddWarning(
-			"Invalid Dash0 OTLP Endpoint",
-			fmt.Sprintf(
-				"The configured OTLP endpoint is invalid and will be ignored: %s\n\n"+
-					"Resources and data sources are unaffected, but the dash0_log_event and "+
-					"dash0_deployment_event actions will fail if invoked.",
-				err,
-			),
+		withoutOTLP, retryErr := client.NewDash0Client(auth.url, auth.tokenProvider(), auth.isOAuth, p.version, maxRetries, "")
+		if retryErr == nil {
+			resp.Diagnostics.AddWarning(
+				"Invalid Dash0 OTLP Endpoint",
+				fmt.Sprintf(
+					"The configured OTLP endpoint is invalid and will be ignored: %s\n\n"+
+						"Resources and data sources are unaffected, but the dash0_log_event and "+
+						"dash0_deployment_event actions will fail if invoked.",
+					err,
+				),
+			)
+		}
+		dash0Client, err = withoutOTLP, retryErr
+	}
+	if errors.Is(err, dash0.ErrPublicAuthToken) || errors.Is(err, dash0.ErrInvalidAuthToken) {
+		resp.Diagnostics.AddError(
+			"Invalid Dash0 Auth Token",
+			err.Error()+". The token came from "+auth.tokenSource+". "+
+				"The provider reads the token from the DASH0_AUTH_TOKEN environment variable, then the `auth_token` "+
+				"attribute in the provider block, then a dash0 CLI profile (referenced via the `profile` attribute, "+
+				"or as the active profile in `~/.dash0`).",
 		)
-		dash0Client, err = client.NewDash0Client(auth.url, auth.tokenProvider(), auth.isOAuth, p.version, maxRetries, "")
+		return
 	}
 	if err != nil {
 		resp.Diagnostics.AddError(

@@ -8,7 +8,7 @@ Credentials can also be sourced from a [Dash0 CLI](https://dash0.com/docs/dash0/
 | Attribute | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `url` | string | Conditional | Base URL of the Dash0 API (for example, `https://api.us-west-2.aws.dash0.com`). Find yours on the [API endpoint settings page](https://app.dash0.com/goto/settings/endpoints?endpoint_type=api_http). Required unless `DASH0_API_URL` is set or a CLI profile supplies it. |
-| `auth_token` | string (sensitive) | Conditional | Dash0 auth token. Must start with `auth_` (static token) or `dash0_at_` (OAuth access token). Required unless `DASH0_AUTH_TOKEN` is set or a CLI profile supplies it. |
+| `auth_token` | string (sensitive) | Conditional | Dash0 auth token. Use a secret token (`dash0_sk_`, or `auth_` for older tokens) or an OAuth access token (`dash0_at_`). Public tokens (`dash0_pk_`) only send Web SDK data, so the provider rejects them. The provider does not check other prefixes, so future Dash0 token types work without a provider upgrade. Required unless `DASH0_AUTH_TOKEN` is set or a CLI profile supplies it. |
 | `otlp_url` | string | Optional | Base URL of the Dash0 OTLP/HTTP ingress endpoint (for example, `https://ingress.us-west-2.aws.dash0.com`). Find yours on the [OTLP endpoint settings page](https://app.dash0.com/goto/settings/endpoints?endpoint_type=otlp_http). A different host from `url`. Only the `dash0_log_event` and `dash0_deployment_event` actions need it; every resource works without it. Signal-specific paths such as `/v1/logs` are appended automatically and must not be included. |
 | `profile` | string | Optional | Name of a Dash0 CLI profile whose credentials should be used. Only consulted when neither environment variables nor the `url`/`auth_token`/`otlp_url` attributes are set. |
 | `dataset` | string | Optional | Default dataset used by dataset-scoped resources (dashboards, check rules, generative AI evaluations, recording rules, sampling rules, signal-to-metrics rules, SLOs, spam filters, synthetic checks, time series aggregations, views) that omit their own `dataset` attribute. Default: `DASH0_DATASET`, then the CLI profile's dataset, then `"default"`. |
@@ -22,13 +22,15 @@ Environment variables take precedence over the equivalent `provider` block attri
 |----------|----------|-------------|---------|
 | `DASH0_API_URL` | Yes¹ | Base URL of the Dash0 API (for example, `https://api.us-west-2.aws.dash0.com`). Find yours on the [API endpoint settings page](https://app.dash0.com/goto/settings/endpoints?endpoint_type=api_http). Overrides the `url` provider attribute. | — |
 | `DASH0_URL` | No | Deprecated alias for `DASH0_API_URL`. Used only when `DASH0_API_URL` is not set. | — |
-| `DASH0_AUTH_TOKEN` | Yes¹ | The API auth token for Dash0. Must start with `auth_` or `dash0_at_`. Overrides the `auth_token` provider attribute. | — |
+| `DASH0_AUTH_TOKEN` | Yes¹ | The API auth token for Dash0. Use a secret token (`dash0_sk_`, or `auth_` for older tokens) or an OAuth access token (`dash0_at_`). Public tokens (`dash0_pk_`) only send Web SDK data, so the provider rejects them. The provider does not check other prefixes, so future Dash0 token types work without a provider upgrade. Overrides the `auth_token` provider attribute. | — |
 | `DASH0_OTLP_URL` | No | Base URL of the Dash0 OTLP/HTTP ingress endpoint. Find yours on the [OTLP endpoint settings page](https://app.dash0.com/goto/settings/endpoints?endpoint_type=otlp_http). Overrides the `otlp_url` provider attribute. Only needed by the log-event actions. | — |
 | `DASH0_CONFIG_DIR` | No | Directory containing the Dash0 CLI configuration files (`activeProfile`, `profiles.json`). Used when loading credentials from a CLI profile. | `~/.dash0` |
 | `DASH0_DATASET` | No | Default dataset used by dataset-scoped resources that omit their own `dataset` attribute. Overrides the `dataset` provider attribute. | `"default"` |
 | `DASH0_MAX_RETRIES` | No | Maximum number of retries for failed API requests (0–5). Overrides the `max_retries` provider attribute. | `3` |
 
 ¹ Required unless credentials are supplied through the `provider` block or a Dash0 CLI profile.
+
+~> **Note:** Support for `dash0_sk_` tokens was added in version [v1.29.0](https://github.com/dash0hq/terraform-provider-dash0/releases/tag/v1.29.0). Earlier versions reject them with an `Invalid Dash0 Auth Token` error, so upgrade the provider if you see this error with a `dash0_sk_` token.
 
 ## Credential resolution order
 
@@ -120,7 +122,7 @@ Run `dash0 auth login` to re-authenticate, then re-run your Terraform command.
 
 ~> **Note:** OAuth support was added in version [v1.14.0](https://github.com/dash0hq/terraform-provider-dash0/releases/tag/v1.14.0). Earlier versions reject OAuth-enabled profiles with an `Invalid Dash0 Auth Token` error because they require auth tokens to start with the `auth_` prefix — OAuth access tokens use `dash0_at_` instead, so upgrade the provider if you see this error.
 
-~> **Note:** The `dash0_log_event` and `dash0_deployment_event` actions require a static token (`auth_` prefix, from [Dash0 Settings > Auth Tokens](https://app.dash0.com/goto/settings/auth-tokens)) — supplied via `auth_token`, `DASH0_AUTH_TOKEN`, or a non-OAuth profile. The Dash0 OTLP/HTTP ingress endpoint those actions send to does not accept OAuth access tokens, even though the Dash0 API does, so an OAuth-enabled profile fails those actions with an actionable error.
+~> **Note:** The `dash0_log_event` and `dash0_deployment_event` actions require a secret token (`dash0_sk_` or `auth_` prefix, from [Dash0 Settings > Auth Tokens](https://app.dash0.com/goto/settings/auth-tokens)) — supplied via `auth_token`, `DASH0_AUTH_TOKEN`, or a non-OAuth profile. The Dash0 OTLP/HTTP ingress endpoint those actions send to does not accept OAuth access tokens, even though the Dash0 API does, so an OAuth-enabled profile fails those actions with an actionable error.
 
 ## Default dataset
 

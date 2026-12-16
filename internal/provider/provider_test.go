@@ -13,6 +13,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	dash0 "github.com/dash0hq/dash0-api-client-go"
 )
 
 // profilesFixture is a small set of profiles used by tests that exercise the
@@ -263,23 +265,189 @@ func TestDash0Provider_Configure_MissingAuthToken(t *testing.T) {
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "Missing Dash0 Auth Token")
 }
 
-// TestDash0Provider_Configure_InvalidAuthToken covers the only remaining check
-// on a malformed token. The API client validates a token's shape per request
-// now, not at construction, so this is what turns a typo into an immediate,
-// actionable Terraform diagnostic instead of a failure on the first API call.
+// TestDash0Provider_Configure_InvalidAuthToken checks that the API client's
+// shape check on a static token fails at Configure, not on the first API call.
 func TestDash0Provider_Configure_InvalidAuthToken(t *testing.T) {
 	clearCredentialEnv(t)
 
 	p := &dash0Provider{}
 	req := provider.ConfigureRequest{
-		Config: providerTestConfig(strPtr("https://api.example.com"), strPtr("nonsense-token"), nil, nil),
+		Config: providerTestConfig(strPtr("https://api.example.com"), strPtr("auth_token-from-a-file\n"), nil, nil),
 	}
 	resp := &provider.ConfigureResponse{}
 	p.Configure(context.Background(), req, resp)
 
 	assert.True(t, resp.Diagnostics.HasError())
 	require.Len(t, resp.Diagnostics.Errors(), 1)
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "Invalid Dash0 Auth Token")
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "whitespace")
+}
+
+func TestDash0Provider_Configure_AcceptsEveryDash0TokenPrefix(t *testing.T) {
+	for _, token := range []string{
+		"auth_static-token",
+		"dash0_at_oauth-access-token",
+		"dash0_sk_secret-token",
+	} {
+		t.Run(token, func(t *testing.T) {
+			clearCredentialEnv(t)
+
+			p := &dash0Provider{}
+			req := provider.ConfigureRequest{
+				Config: providerTestConfig(strPtr("https://api.example.com"), strPtr(token), nil, nil),
+			}
+			resp := &provider.ConfigureResponse{}
+			p.Configure(context.Background(), req, resp)
+
+			require.False(t, resp.Diagnostics.HasError(), "unexpected diagnostics: %v", resp.Diagnostics)
+			assert.NotNil(t, resp.ResourceData)
+		})
+	}
+}
+
+// TestDash0Provider_Configure_AcceptsUnknownTokenPrefix guards against a
+// prefix allow-list: the API decides on tokens of unknown types, so a new Dash0
+// token type works without a provider release.
+func TestDash0Provider_Configure_AcceptsUnknownTokenPrefix(t *testing.T) {
+	for _, token := range []string{
+		"nonsense-token",
+		"dash0_rt_refresh-token",
+		"dash0_xx_future-token-type",
+		"DASH0_SK_upper-case",
+	} {
+		t.Run(token, func(t *testing.T) {
+			clearCredentialEnv(t)
+
+			p := &dash0Provider{}
+			req := provider.ConfigureRequest{
+				Config: providerTestConfig(strPtr("https://api.example.com"), strPtr(token), nil, nil),
+			}
+			resp := &provider.ConfigureResponse{}
+			p.Configure(context.Background(), req, resp)
+
+			require.False(t, resp.Diagnostics.HasError(), "unexpected diagnostics: %v", resp.Diagnostics)
+			assert.NotNil(t, resp.ResourceData)
+		})
+	}
+}
+
+func TestDash0Provider_Configure_RejectsPublicToken(t *testing.T) {
+	for name, otlpURL := range map[string]*string{
+		"without otlp_url": nil,
+		"with otlp_url":    strPtr("https://ingress.example.com"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			clearCredentialEnv(t)
+
+			p := &dash0Provider{}
+			req := provider.ConfigureRequest{
+				Config: providerTestConfigWithOtlpURL(strPtr("https://api.example.com"), strPtr("dash0_pk_public-token"), nil, otlpURL, nil),
+			}
+			resp := &provider.ConfigureResponse{}
+			p.Configure(context.Background(), req, resp)
+
+			require.Len(t, resp.Diagnostics.Errors(), 1)
+			assert.Empty(t, resp.Diagnostics.Warnings(), "a token error must not be reported as an OTLP endpoint problem")
+			assert.Equal(t, "Invalid Dash0 Auth Token", resp.Diagnostics.Errors()[0].Summary())
+			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), dash0.ErrPublicAuthToken.Error())
+		})
+	}
+}
+
+func TestDash0Provider_Configure_PublicTokenErrorNamesTokenSources(t *testing.T) {
+	const publicToken = "dash0_pk_public-token"
+	for name, tc := range map[string]struct {
+		setup      func(t *testing.T)
+		authToken  *string
+		usedSource string
+	}{
+		"environment variable": {
+			setup:      func(t *testing.T) { t.Setenv("DASH0_AUTH_TOKEN", publicToken) },
+			usedSource: "the DASH0_AUTH_TOKEN environment variable",
+		},
+		"provider attribute": {
+			authToken:  strPtr(publicToken),
+			usedSource: "the `auth_token` provider attribute",
+		},
+		"CLI profile": {
+			setup: func(t *testing.T) {
+				setupCLIConfigDir(t, "public", `{"profiles": [{"name": "public", "configuration": {"apiUrl": "https://api.example.com", "authToken": "`+publicToken+`"}}]}`)
+			},
+			usedSource: `the dash0 CLI profile "public"`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clearCredentialEnv(t)
+			if tc.setup != nil {
+				tc.setup(t)
+			}
+
+			p := &dash0Provider{}
+			req := provider.ConfigureRequest{
+				Config: providerTestConfig(strPtr("https://api.example.com"), tc.authToken, nil, nil),
+			}
+			resp := &provider.ConfigureResponse{}
+			p.Configure(context.Background(), req, resp)
+
+			require.Len(t, resp.Diagnostics.Errors(), 1)
+			assert.Equal(t, "Invalid Dash0 Auth Token", resp.Diagnostics.Errors()[0].Summary())
+			detail := resp.Diagnostics.Errors()[0].Detail()
+			assert.Contains(t, detail, "The token came from "+tc.usedSource+".")
+			for _, source := range []string{"DASH0_AUTH_TOKEN", "`auth_token`", "dash0 CLI profile"} {
+				assert.Contains(t, detail, source)
+			}
+		})
+	}
+}
+
+func TestDash0Provider_Configure_MalformedTokenErrorNamesTokenSource(t *testing.T) {
+	for name, tc := range map[string]struct {
+		token       string
+		fromProfile bool
+		usedSource  string
+	}{
+		"trailing newline from the provider attribute": {
+			token:      "dash0_sk_secret-token\n",
+			usedSource: "the `auth_token` provider attribute",
+		},
+		"Bearer prefix from the provider attribute": {
+			token:      "Bearer dash0_sk_secret-token",
+			usedSource: "the `auth_token` provider attribute",
+		},
+		"Bearer prefix from a CLI profile": {
+			token:       "Bearer dash0_sk_secret-token",
+			fromProfile: true,
+			usedSource:  `the dash0 CLI profile "bearer"`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clearCredentialEnv(t)
+			authToken := strPtr(tc.token)
+			if tc.fromProfile {
+				authToken = nil
+				setupCLIConfigDir(t, "bearer", `{"profiles": [{"name": "bearer", "configuration": {"apiUrl": "https://api.example.com", "authToken": "`+tc.token+`"}}]}`)
+			}
+
+			p := &dash0Provider{}
+			req := provider.ConfigureRequest{
+				Config: providerTestConfig(strPtr("https://api.example.com"), authToken, nil, nil),
+			}
+			resp := &provider.ConfigureResponse{}
+			p.Configure(context.Background(), req, resp)
+
+			require.Len(t, resp.Diagnostics.Errors(), 1)
+			assert.Equal(t, "Invalid Dash0 Auth Token", resp.Diagnostics.Errors()[0].Summary())
+			detail := resp.Diagnostics.Errors()[0].Detail()
+			assert.Contains(t, detail, dash0.ErrInvalidAuthToken.Error())
+			assert.Contains(t, detail, "The token came from "+tc.usedSource+".")
+		})
+	}
+}
+
+func TestIsOAuthAccessToken_KeysOnDash0AtOnly(t *testing.T) {
+	assert.True(t, isOAuthAccessToken("dash0_at_oauth-access-token"))
+	for _, token := range []string{"auth_static-token", "dash0_sk_secret-token", "dash0_pk_public-token"} {
+		assert.False(t, isOAuthAccessToken(token), token)
+	}
 }
 
 func TestDash0Provider_Configure_MissingBoth(t *testing.T) {
