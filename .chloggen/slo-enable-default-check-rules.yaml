@@ -10,7 +10,7 @@ component: slos
 note: "`dash0_slo` now plans and applies changes to the `dash0.com/enable-default-check-rules` annotation, which turns the SLO's built-in burn-rate check rule on or off."
 
 # Mandatory: One or more tracking issues related to the change. You can use the PR number here if no issue exists.
-issues: []
+issues: [247]
 
 # (Optional) One or more lines of additional information to render under the primary note.
 # These lines will be padded with 2 spaces and then inserted directly into the document.
