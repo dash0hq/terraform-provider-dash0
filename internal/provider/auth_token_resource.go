@@ -32,6 +32,7 @@ const (
 var authTokenServerDefaultedFields = []string{
 	"spec.ingestion",
 	"spec.ingestion.defaultDataset",
+	"spec.kind",
 	"spec.scope",
 	"spec.scope.datasets",
 	"spec.scope.datasets.restriction",

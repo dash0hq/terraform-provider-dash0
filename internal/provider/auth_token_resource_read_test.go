@@ -22,6 +22,7 @@ const authTokenServerResponse = `{
   "spec": {
     "actions": ["dashboards:read"],
     "ingestion": {"defaultDataset": "default"},
+    "kind": "secret",
     "scope": {
       "datasets": {"restriction": "unrestricted", "slugs": []},
       "signals": {"restriction": "unrestricted", "types": []}
@@ -83,4 +84,19 @@ func TestAuthTokenResource_Read_ActionsDriftDetected(t *testing.T) {
 	apiResponse := `{"apiVersion":"dash0.com/v1alpha1","kind":"Dash0AuthToken","metadata":{"name":"ci"},"spec":{"actions":["*"]}}`
 	_, got := authTokenRead(t, authTokenTestYaml, apiResponse, authTokenTestSecret, nil)
 	assert.Equal(t, apiResponse, got.AuthTokenYaml.ValueString())
+}
+
+// A spec.kind the user set and the server returns unchanged causes no drift.
+func TestAuthTokenResource_Read_UserSetKindMatchesNoDrift(t *testing.T) {
+	stateYaml := authTokenTestYaml + "\n  kind: secret"
+	resp, got := authTokenRead(t, stateYaml, authTokenServerResponse, "", nil)
+	assert.False(t, resp.Diagnostics.HasError())
+	assert.Equal(t, stateYaml, got.AuthTokenYaml.ValueString())
+}
+
+// A spec.kind the user set that differs from the server is still drift.
+func TestAuthTokenResource_Read_UserSetKindDiffersDetectsDrift(t *testing.T) {
+	stateYaml := authTokenTestYaml + "\n  kind: public"
+	_, got := authTokenRead(t, stateYaml, authTokenServerResponse, "", nil)
+	assert.Equal(t, authTokenServerResponse, got.AuthTokenYaml.ValueString())
 }
