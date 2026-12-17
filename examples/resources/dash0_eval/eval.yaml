@@ -20,4 +20,14 @@ spec:
     userPrompt: "Question: {{ gen_ai.input.messages }}\nAnswer: {{ gen_ai.output.messages }}"
     output:
       # Changing the output kind replaces the eval.
-      kind: boolean
+      kind: numeric
+      spec:
+        threshold: 0.5
+        # Optional: the judge scores with these levels as its rubric.
+        levels:
+          - value: 0
+            label: The answer is off topic.
+          - value: 0.5
+            label: The answer addresses only part of the question.
+          - value: 1
+            label: The answer addresses the whole question.

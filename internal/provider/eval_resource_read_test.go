@@ -189,3 +189,120 @@ spec:
 		})
 	}
 }
+
+// TestEvalResource_ReadNumericLevels covers the score levels of a numeric
+// output. The judge uses them as its rubric, so the typed round trip must keep
+// them, and a change made in the UI must show up in the plan. The server
+// responses mirror what the live API returned when probed: it stores the
+// levels verbatim and echoes an empty list as `levels: []`.
+func TestEvalResource_ReadNumericLevels(t *testing.T) {
+	const levelsYaml = `        levels:
+          - value: 0
+            label: Off topic
+          - value: 0.333
+            label: Partly relevant
+          - value: 0.667
+            label: Mostly relevant
+          - value: 1
+            label: Fully relevant
+`
+	configYaml := func(levels string) string {
+		return `kind: Dash0GenerativeAiEvaluation
+metadata:
+  name: answer-relevance
+spec:
+  enabled: true
+  display:
+    name: Answer relevance
+  match:
+    filters:
+      - key: gen_ai.operation.name
+        operator: is_set
+  sample:
+    rate: 0.25
+  judge:
+    model: light
+    systemPrompt: You judge answers.
+    userPrompt: "Question: {{ gen_ai.input.messages }}"
+    output:
+      kind: numeric
+      spec:
+        threshold: 0.5
+` + levels
+	}
+	const serverLevels = `[{"label":"Off topic","value":0},{"label":"Partly relevant","value":0.333},{"label":"Mostly relevant","value":0.667},{"label":"Fully relevant","value":1}]`
+	response := func(levels string) string {
+		return `{"kind":"Dash0GenerativeAiEvaluation","metadata":{"name":"answer-relevance","labels":{"dash0.com/origin":"tf_abc","dash0.com/id":"eval_01abc","dash0.com/dataset":"default","dash0.com/version":"3"}},` +
+			`"spec":{"enabled":true,"display":{"name":"Answer relevance"},"match":{"filters":[{"key":"gen_ai.operation.name","operator":"is_set"}]},` +
+			`"sample":{"rate":0.25},"judge":{"model":"light","systemPrompt":"You judge answers.","userPrompt":"Question: {{ gen_ai.input.messages }}",` +
+			`"output":{"kind":"numeric","spec":{"levels":` + levels + `,"threshold":0.5}}}}}`
+	}
+
+	tests := []struct {
+		name              string
+		stateYaml         string
+		serverResponse    string
+		expectYamlUpdated bool
+		why               string
+	}{
+		{
+			name:              "levels unchanged - no drift",
+			stateYaml:         configYaml(levelsYaml),
+			serverResponse:    response(serverLevels),
+			expectYamlUpdated: false,
+			why:               "the typed round trip must keep the levels, including the level with value 0",
+		},
+		{
+			name:              "levels added in the UI - drift",
+			stateYaml:         configYaml(""),
+			serverResponse:    response(serverLevels),
+			expectYamlUpdated: true,
+			why:               "levels set out of band must show up in the plan, not be removed silently by the next apply",
+		},
+		{
+			name:              "level label changed in the UI - drift",
+			stateYaml:         configYaml(levelsYaml),
+			serverResponse:    response(strings.Replace(serverLevels, "Mostly relevant", "Relevant", 1)),
+			expectYamlUpdated: true,
+			why:               "the labels are the judge's rubric, so a changed label is a real change",
+		},
+		{
+			name:              "levels removed in the UI - drift",
+			stateYaml:         configYaml(levelsYaml),
+			serverResponse:    response(`[]`),
+			expectYamlUpdated: true,
+			why:               "an eval that lost its rubric must show up in the plan",
+		},
+		{
+			name:              "empty levels on the server, omitted in config - no drift",
+			stateYaml:         configYaml(""),
+			serverResponse:    response(`[]`),
+			expectYamlUpdated: false,
+			why:               "the API treats an empty list as no levels and echoes it as levels: []",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &testEvalClient{serverResponse: tc.serverResponse}
+			r := &EvalResource{client: c}
+
+			state := evalState(strPtr("tf_abc"), strPtr("eval_01abc"), strPtr("default"), strPtr(tc.stateYaml))
+			resp := resource.ReadResponse{State: state}
+			r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			assert.Equal(t, 0, resp.Diagnostics.WarningsCount(), "a well-formed response must not warn")
+
+			var result evalModel
+			require.False(t, resp.State.Get(context.Background(), &result).HasError())
+
+			if tc.expectYamlUpdated {
+				assert.NotEqual(t, tc.stateYaml, result.EvalYaml.ValueString(), tc.why)
+				assert.Contains(t, result.EvalYaml.ValueString(), `"levels":`, "the refreshed state must carry the server's levels")
+			} else {
+				assert.Equal(t, tc.stateYaml, result.EvalYaml.ValueString(), tc.why)
+			}
+		})
+	}
+}

@@ -9,7 +9,8 @@
 # Steps:
 #   1. Create via Terraform, assert a tf_-prefixed origin
 #   2. Verify via the API + YAML equivalence
-#   3. Update (display name + output threshold) and verify via the API
+#   3. Update (display name + output threshold), verify via the API, and
+#      check idempotency while the eval has score levels
 #  3b. Change the display name out of band and assert the plan shows it;
 #      apply restores it
 #  3c. Rename metadata.name and assert the plan replaces the eval, the new
@@ -97,6 +98,13 @@ spec:
       kind: numeric
       spec:
         threshold: 0.5
+        levels:
+          - value: 0
+            label: Off topic
+          - value: 0.5
+            label: Partly relevant
+          - value: 1
+            label: Fully relevant
 YAMLEOF
 
 cat > "${WORK_DIR}/main.tf" <<'EOF'
@@ -161,6 +169,8 @@ assert_yaml_equivalent "${WORK_DIR}/eval.yaml" "$API_OUTPUT" \
 [[ "$(TF_VAR_dataset="$DATASET" tf_output "$WORK_DIR" origin)" == "$ORIGIN" ]] \
   || fail "An in-place update changed the origin"
 info "Update verified via the API."
+# Step 3d switches to a boolean output, so the eval has levels only until then.
+assert_idempotent "$WORK_DIR"
 
 # ---------------------------------------------------------------------------
 # Step 3b: An out-of-band change is drift, and apply restores it.
