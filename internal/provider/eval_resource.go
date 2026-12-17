@@ -77,6 +77,7 @@ func (r *EvalResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"that match its filters to an LLM judge, which scores each span with the eval's prompts.\n\n" +
 			"~> **Note:** `metadata.name` and the kind of `spec.judge.output` cannot change after create, because eval results are stored under the name and per output kind. Changing either destroys the eval and creates a new one, and the new eval starts with no results.\n\n" +
 			"`metadata.name` must be unique within the dataset, and `spec.match.filters` must contain an `is_set` filter on `gen_ai.operation.name` without values. " +
+			"A `numeric` output can set `spec.judge.output.spec.levels`, the judge's scoring rubric: 2 to 9 levels in ascending order, each with a `value` and a non-empty `label`, with values from 0 to 1 in equal steps, rounded to three decimals. " +
 			"Deletes are soft: a destroyed eval stops judging spans, and the API keeps a tombstone of it. " +
 			"Changing `dataset` destroys the eval and re-creates it under a new origin.",
 		Attributes: map[string]schema.Attribute{
