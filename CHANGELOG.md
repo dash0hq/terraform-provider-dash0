@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 <!-- next version -->
 
+## 1.30.0
+
+
+### Enhancements
+
+
+- `slos`: `dash0_slo` now plans and applies changes to the `dash0.com/enable-default-check-rules` annotation, which turns the SLO's built-in burn-rate check rule on or off. (#247)
+  Set the annotation to `"true"` or `"false"`. The provider compares it as written, so adding it with `"true"` is a change.
+  Without the annotation, a new SLO gets the check rule and an update keeps the current state.
+  The server-managed `dash0.com/built-in-alert-enabled` and `dash0.com/window-start` annotations still cause no diff.
+  
+
+
+### Bug Fixes
+
+
+- `auth_tokens`: `dash0_auth_token` no longer shows a permanent diff when `auth_token_yaml` sets `spec.kind: secret`, for example after an import from YAML exported with the API. (#249)
+  Bump dash0-api-client-go to v1.45.0, which keeps `spec.kind` when it reads an auth token.
+  When `auth_token_yaml` omits `spec.kind`, the `secret` value that Dash0 returns causes no diff.
+  When `auth_token_yaml` sets a `spec.kind` that differs from the token in Dash0, the plan still shows the diff.
+  
+
 ## 1.29.0
 
 

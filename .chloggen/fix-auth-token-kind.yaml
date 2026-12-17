@@ -1,9 +1,0 @@
-change_type: bug_fix
-component: auth_tokens
-note: "`dash0_auth_token` no longer shows a permanent diff when `auth_token_yaml` sets `spec.kind: secret`, for example after an import from YAML exported with the API."
-issues: [249]
-subtext: |
-  Bump dash0-api-client-go to v1.45.0, which keeps `spec.kind` when it reads an auth token.
-  When `auth_token_yaml` omits `spec.kind`, the `secret` value that Dash0 returns causes no diff.
-  When `auth_token_yaml` sets a `spec.kind` that differs from the token in Dash0, the plan still shows the diff.
-change_logs: []
