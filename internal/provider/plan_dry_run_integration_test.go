@@ -166,6 +166,39 @@ func TestIntegration_PlanDryRun_ChecksLocallyAnAssetOfADatasetDash0DoesNotHave(t
 	assert.NotEmpty(t, mock.getRequests(http.MethodGet, "/api/datasets/staging"))
 }
 
+func TestIntegration_PlanDryRun_ChecksLocallyAnAssetOfTheProviderDatasetDash0DoesNotHave(t *testing.T) {
+	mock, factories := setupIntegrationTest(t)
+	mock.rejectDryRuns("dataset not found")
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: factories,
+		Steps: []resource.TestStep{
+			{
+				Config: `
+provider "dash0" {
+  plan_dry_run = true
+  dataset      = "staging"
+}
+resource "dash0_dashboard" "test" {
+  dashboard_yaml = <<-EOT
+    kind: Dashboard
+    metadata:
+      name: test-dashboard
+    spec:
+      display:
+        name: Test Dashboard
+  EOT
+}`,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+
+	assert.NotEmpty(t, dryRunRequests(mock, http.MethodPut))
+	assert.NotEmpty(t, mock.getRequests(http.MethodGet, "/api/datasets/staging"))
+}
+
 func TestIntegration_PlanDryRun_OffSendsNoDryRun(t *testing.T) {
 	mock, factories := setupIntegrationTest(t)
 

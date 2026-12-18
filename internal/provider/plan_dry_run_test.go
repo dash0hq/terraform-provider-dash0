@@ -134,7 +134,7 @@ func TestPlanDryRun(t *testing.T) {
 				resp.Diagnostics.AddError("earlier", "an earlier plan step failed")
 			}
 
-			planDryRun(context.Background(), tt.enabled, nil, r, req, resp)
+			planDryRun(context.Background(), tt.enabled, nil, "", r, req, resp)
 
 			assert.Equal(t, tt.wantCalls, r.calls)
 			for _, dryRun := range r.dryRuns {

@@ -24,7 +24,7 @@ import (
 // It runs the resource's own Create, Update or Delete under dash0.WithDryRun, so the request is the
 // one apply would send, and reports what Dash0 rejects as a plan error.
 // A write without a server-side dry run fails in the client before it is sent, and is skipped.
-func planDryRun(ctx context.Context, enabled bool, c client.Client, r resource.Resource, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+func planDryRun(ctx context.Context, enabled bool, c client.Client, defaultDataset string, r resource.Resource, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if !enabled || resp.Diagnostics.HasError() {
 		return
 	}
@@ -72,7 +72,7 @@ func planDryRun(ctx context.Context, enabled bool, c client.Client, r resource.R
 			return
 		}
 	}
-	if dataset := missingDataset(ctx, c, resp.Plan); dataset != "" {
+	if dataset := missingDataset(ctx, c, defaultDataset, resp.Plan); dataset != "" {
 		resp.Diagnostics.AddWarning("Not checked by Dash0", fmt.Sprintf("The planned %s was validated locally only: Dash0 can check it once dataset %q exists.", action, dataset))
 		return
 	}
@@ -81,18 +81,26 @@ func planDryRun(ctx context.Context, enabled bool, c client.Client, r resource.R
 	}
 }
 
-// missingDataset returns the planned dataset when Dash0 does not have it, as when the same plan
-// creates it, and "" otherwise.
-func missingDataset(ctx context.Context, c client.Client, plan tfsdk.Plan) string {
+// missingDataset returns the dataset the planned resource goes to when Dash0 does not have it, as
+// when the same plan creates it, and "" otherwise. A resource that leaves dataset unset goes to
+// defaultDataset, the provider's.
+func missingDataset(ctx context.Context, c client.Client, defaultDataset string, plan tfsdk.Plan) string {
 	if c == nil || plan.Raw.IsNull() {
 		return ""
 	}
-	var dataset types.String
-	if plan.GetAttribute(ctx, path.Root("dataset"), &dataset).HasError() || dataset.IsNull() || dataset.IsUnknown() || dataset.ValueString() == "" {
+	var planned types.String
+	if plan.GetAttribute(ctx, path.Root("dataset"), &planned).HasError() {
 		return ""
 	}
-	if _, err := c.GetDataset(ctx, dataset.ValueString()); dash0.IsNotFound(err) {
-		return dataset.ValueString()
+	dataset := defaultDataset
+	if !planned.IsNull() && !planned.IsUnknown() && planned.ValueString() != "" {
+		dataset = planned.ValueString()
+	}
+	if dataset == "" {
+		return ""
+	}
+	if _, err := c.GetDataset(ctx, dataset); dash0.IsNotFound(err) {
+		return dataset
 	}
 	return ""
 }
