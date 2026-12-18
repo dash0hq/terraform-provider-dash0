@@ -198,6 +198,9 @@ func parseAndValidateSamplingRuleYAML(document string, diags *diag.Diagnostics) 
 // failures are surfaced as warnings and leave the attribute null rather than
 // failing the operation.
 func (r *SamplingRuleResource) resolveSamplingRule(ctx context.Context, model *samplingRuleModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, err := r.client.ResolveSamplingRule(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(

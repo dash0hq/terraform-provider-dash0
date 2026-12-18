@@ -128,6 +128,9 @@ func (r *SyntheticCheckResource) Schema(_ context.Context, _ resource.SchemaRequ
 // best-effort metadata: failures are surfaced as warnings and leave the
 // attributes null rather than failing the operation.
 func (r *SyntheticCheckResource) resolveSyntheticCheck(ctx context.Context, model *syntheticCheckModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, syntheticCheckURL, err := r.client.ResolveSyntheticCheck(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(

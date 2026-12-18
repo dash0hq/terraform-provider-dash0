@@ -4,12 +4,17 @@ import (
 	"context"
 	"strings"
 
-	dash0 "github.com/dash0hq/dash0-api-client-go"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
+
+	dash0 "github.com/dash0hq/dash0-api-client-go"
 )
 
 // planDryRun has Dash0 check the write that a plan proposes, without storing anything, when the
@@ -44,6 +49,11 @@ func planDryRun(ctx context.Context, enabled bool, r resource.Resource, req reso
 		diags = createResp.Diagnostics
 	case resp.Plan.Raw.Equal(req.State.Raw):
 		return
+	case requiresReplace(ctx, req, resp):
+		action = "replacement"
+		createResp := resource.CreateResponse{State: emptyState(req.Plan)}
+		r.Create(dryRunCtx, resource.CreateRequest{Config: req.Config, Plan: resp.Plan, ProviderMeta: req.ProviderMeta}, &createResp)
+		diags = createResp.Diagnostics
 	default:
 		action = "update"
 		updateResp := resource.UpdateResponse{State: emptyState(req.Plan)}
@@ -60,6 +70,49 @@ func planDryRun(ctx context.Context, enabled bool, r resource.Resource, req reso
 	for _, d := range diags.Errors() {
 		resp.Diagnostics.AddError("Dash0 rejected the planned "+action, d.Detail())
 	}
+}
+
+// requiresReplace reports whether the plan replaces the resource. The framework adds the paths that
+// attribute plan modifiers mark for replacement only after the resource's ModifyPlan, so it runs the
+// string attributes' modifiers itself.
+func requiresReplace(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) bool {
+	if len(resp.RequiresReplace) > 0 {
+		return true
+	}
+	s, ok := resp.Plan.Schema.(schema.Schema)
+	if !ok {
+		return false
+	}
+	for name, attr := range s.Attributes {
+		stringAttr, ok := attr.(schema.StringAttribute)
+		if !ok || len(stringAttr.PlanModifiers) == 0 {
+			continue
+		}
+		attrPath := path.Root(name)
+		var configValue, planValue, stateValue types.String
+		if req.Config.GetAttribute(ctx, attrPath, &configValue).HasError() ||
+			resp.Plan.GetAttribute(ctx, attrPath, &planValue).HasError() ||
+			req.State.GetAttribute(ctx, attrPath, &stateValue).HasError() {
+			continue
+		}
+		modifierReq := planmodifier.StringRequest{
+			Path:        attrPath,
+			Config:      req.Config,
+			ConfigValue: configValue,
+			Plan:        resp.Plan,
+			PlanValue:   planValue,
+			State:       req.State,
+			StateValue:  stateValue,
+		}
+		for _, modifier := range stringAttr.PlanModifiers {
+			modifierResp := planmodifier.StringResponse{PlanValue: planValue}
+			modifier.PlanModifyString(ctx, modifierReq, &modifierResp)
+			if modifierResp.RequiresReplace {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func emptyState(plan tfsdk.Plan) tfsdk.State {

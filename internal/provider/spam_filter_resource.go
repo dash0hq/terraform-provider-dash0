@@ -195,6 +195,9 @@ func parseAndValidateSpamFilterYAML(spamFilterYAML string, diags *diag.Diagnosti
 // metadata: failures are surfaced as warnings and leave the attribute null
 // rather than failing the operation.
 func (r *SpamFilterResource) resolveSpamFilter(ctx context.Context, model *spamFilterModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, err := r.client.ResolveSpamFilter(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(

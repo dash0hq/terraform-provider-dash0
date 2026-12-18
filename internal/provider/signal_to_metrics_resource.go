@@ -347,6 +347,9 @@ func signalToMetricsDatasetLabel(apiResponseJSON string) string {
 // failures are surfaced as warnings and leave the attribute null rather than
 // failing the operation.
 func (r *SignalToMetricsResource) resolveSignalToMetrics(ctx context.Context, model *signalToMetricsModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, err := r.client.ResolveSignalToMetrics(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(

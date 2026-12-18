@@ -131,6 +131,9 @@ More information on how Prometheus rules are mapped to Dash0 check rules can be 
 // best-effort metadata: failures are surfaced as warnings and leave the
 // attributes null rather than failing the operation.
 func (r *CheckRuleResource) resolveCheckRule(ctx context.Context, model *checkRuleModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, checkRuleURL, err := r.client.ResolveCheckRule(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(

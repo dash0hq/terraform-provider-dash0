@@ -128,6 +128,9 @@ func (r *ViewResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 // metadata: failures are surfaced as warnings and leave the attributes null
 // rather than failing the operation.
 func (r *ViewResource) resolveView(ctx context.Context, model *viewModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, viewURL, err := r.client.ResolveView(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(

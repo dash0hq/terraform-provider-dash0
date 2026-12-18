@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 
+	dash0 "github.com/dash0hq/dash0-api-client-go"
 	"github.com/dash0hq/terraform-provider-dash0/internal/converter"
 	"github.com/dash0hq/terraform-provider-dash0/internal/provider/client"
 	customplanmodifier "github.com/dash0hq/terraform-provider-dash0/internal/provider/planmodifier"
@@ -198,6 +199,9 @@ func (r *NotificationChannelResource) Schema(_ context.Context, _ resource.Schem
 // best-effort metadata: failures are surfaced as warnings and leave the
 // attributes null rather than failing the operation.
 func (r *NotificationChannelResource) resolveNotificationChannel(ctx context.Context, model *notificationChannelModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, channelURL, err := r.client.ResolveNotificationChannel(ctx, model.Origin.ValueString())
 	if err != nil {
 		diags.AddWarning(

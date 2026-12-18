@@ -247,6 +247,9 @@ func parseAndValidateTimeSeriesAggregationYAML(document string, diags *diag.Diag
 // metadata: failures are surfaced as warnings and leave the attribute null
 // rather than failing the operation.
 func (r *TimeSeriesAggregationResource) resolveTimeSeriesAggregation(ctx context.Context, model *timeSeriesAggregationModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, err := r.client.ResolveTimeSeriesAggregation(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(

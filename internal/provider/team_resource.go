@@ -247,6 +247,9 @@ func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 // leave the attribute null rather than failing the operation, mirroring the
 // convention established by other resources.
 func (r *TeamResource) resolveTeamID(ctx context.Context, model *teamModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, err := r.client.ResolveTeam(ctx, model.Origin.ValueString())
 	if err != nil {
 		diags.AddWarning(

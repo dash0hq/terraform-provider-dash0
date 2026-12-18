@@ -10,15 +10,20 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func planDryRunDashboardConfig(planDryRun bool, displayName string) string {
+	return planDryRunDashboardConfigIn(planDryRun, displayName, "default")
+}
+
+func planDryRunDashboardConfigIn(planDryRun bool, displayName, dataset string) string {
 	return fmt.Sprintf(`
 provider "dash0" {
   plan_dry_run = %t
 }
 resource "dash0_dashboard" "test" {
-  dataset = "default"
+  dataset = %q
   dashboard_yaml = <<-EOT
     kind: Dashboard
     metadata:
@@ -27,7 +32,7 @@ resource "dash0_dashboard" "test" {
       display:
         name: %s
   EOT
-}`, planDryRun, displayName)
+}`, planDryRun, dataset, displayName)
 }
 
 func dryRunRequests(mock *mockDash0API, method string) []recordedRequest {
@@ -40,10 +45,21 @@ func dryRunRequests(mock *mockDash0API, method string) []recordedRequest {
 	return result
 }
 
-func expectDryRuns(mock *mockDash0API, method string, atLeast int) resource.TestCheckFunc {
+// dryRunsSince checks the dry-run PUTs sent after the mark: there are want of them when want is 0,
+// at least one otherwise, and each carries bodyText.
+func dryRunsSince(mock *mockDash0API, mark *int, want int, bodyText string) resource.TestCheckFunc {
 	return func(*terraform.State) error {
-		if got := len(dryRunRequests(mock, method)); got < atLeast {
-			return fmt.Errorf("got %d dry-run %s requests, want at least %d", got, method, atLeast)
+		sent := dryRunRequests(mock, http.MethodPut)[*mark:]
+		if want == 0 && len(sent) > 0 {
+			return fmt.Errorf("got %d dry-run PUTs, want none", len(sent))
+		}
+		if want > 0 && len(sent) == 0 {
+			return fmt.Errorf("got no dry-run PUT")
+		}
+		for _, r := range sent {
+			if !strings.Contains(r.Body, bodyText) {
+				return fmt.Errorf("dry-run PUT body %s does not contain %q", r.Body, bodyText)
+			}
 		}
 		return nil
 	}
@@ -51,22 +67,63 @@ func expectDryRuns(mock *mockDash0API, method string, atLeast int) resource.Test
 
 func TestIntegration_PlanDryRun_ChecksEachWrite(t *testing.T) {
 	mock, factories := setupIntegrationTest(t)
+	var mark int
+	markNow := func() { mark = len(dryRunRequests(mock, http.MethodPut)) }
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: factories,
 		Steps: []resource.TestStep{
 			{
-				Config: planDryRunDashboardConfig(true, "Test Dashboard"),
-				Check:  expectDryRuns(mock, http.MethodPut, 1),
+				PreConfig: markNow,
+				Config:    planDryRunDashboardConfig(true, "Test Dashboard"),
+				Check:     dryRunsSince(mock, &mark, 1, "Test Dashboard"),
 			},
 			{
-				Config: planDryRunDashboardConfig(true, "Test Dashboard (updated)"),
-				Check:  expectDryRuns(mock, http.MethodPut, 2),
+				PreConfig: markNow,
+				Config:    planDryRunDashboardConfig(true, "Test Dashboard (updated)"),
+				Check:     dryRunsSince(mock, &mark, 1, "Test Dashboard (updated)"),
+			},
+			{
+				PreConfig: markNow,
+				Config:    planDryRunDashboardConfig(true, "Test Dashboard (updated)"),
+				Check:     dryRunsSince(mock, &mark, 0, ""),
 			},
 		},
 	})
 
-	assert.NotEmpty(t, dryRunRequests(mock, http.MethodDelete), "expected a dry-run DELETE when planning the destroy")
+	deletes := dryRunRequests(mock, http.MethodDelete)
+	assert.NotEmpty(t, deletes, "expected a dry-run DELETE when planning the destroy")
+	assert.Len(t, mock.getRequests(http.MethodDelete, "/api/dashboards/"), len(deletes)+1, "one real DELETE, at destroy")
+}
+
+func TestIntegration_PlanDryRun_ChecksTheCreateOfAReplacement(t *testing.T) {
+	mock, factories := setupIntegrationTest(t)
+	var originalPath string
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: factories,
+		Steps: []resource.TestStep{
+			{
+				Config: planDryRunDashboardConfig(false, "Test Dashboard"),
+				Check: func(s *terraform.State) error {
+					originalPath = "/api/dashboards/" + s.RootModule().Resources["dash0_dashboard.test"].Primary.Attributes["origin"]
+					return nil
+				},
+			},
+			{
+				Config:             planDryRunDashboardConfigIn(true, "Test Dashboard", "other"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+
+	sent := dryRunRequests(mock, http.MethodPut)
+	require.NotEmpty(t, sent, "expected a dry-run PUT for the replacement")
+	for _, r := range sent {
+		assert.NotEqual(t, originalPath, r.Path, "the replacement must be checked as a create, not as an update of the old dashboard")
+		assert.Contains(t, r.Query, "dataset=other")
+	}
 }
 
 func TestIntegration_PlanDryRun_RejectionFailsThePlan(t *testing.T) {

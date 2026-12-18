@@ -128,6 +128,9 @@ func (r *DashboardResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 // best-effort metadata: failures are surfaced as warnings and leave the
 // attributes null rather than failing the operation.
 func (r *DashboardResource) resolveDashboard(ctx context.Context, model *dashboardModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, dashboardURL, err := r.client.ResolveDashboard(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(

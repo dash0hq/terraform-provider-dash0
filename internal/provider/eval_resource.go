@@ -267,6 +267,9 @@ func errorIfEvalUnsupportedMetadata(metadata map[string]interface{}, diags *diag
 // resolveEval populates the server-assigned id on the model.
 // The id is best-effort metadata: a failure is a warning and leaves it null.
 func (r *EvalResource) resolveEval(ctx context.Context, model *evalModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, err := r.client.ResolveEval(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(

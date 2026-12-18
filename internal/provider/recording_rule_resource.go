@@ -121,6 +121,9 @@ func (r *RecordingRuleResource) Schema(_ context.Context, _ resource.SchemaReque
 // metadata: failures are surfaced as warnings and leave the attribute null
 // rather than failing the operation.
 func (r *RecordingRuleResource) resolveRecordingRule(ctx context.Context, model *recordingRuleModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, err := r.client.ResolveRecordingRule(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(
