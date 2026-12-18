@@ -419,5 +419,5 @@ func (r *CustomSkillResource) ImportState(ctx context.Context, req resource.Impo
 // ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
 func (r *CustomSkillResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	r.modifyPlan(ctx, req, resp)
-	planDryRun(ctx, r.planDryRun, r, req, resp)
+	planDryRun(ctx, r.planDryRun, r.client, r, req, resp)
 }

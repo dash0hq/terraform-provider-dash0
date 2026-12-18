@@ -105,6 +105,7 @@ func TestPlanDryRun(t *testing.T) {
 		earlierError        bool
 		wantCalls           []string
 		wantErrorSummary    string
+		wantWarningSummary  string
 	}{
 		{name: "disabled", config: a, state: none, plan: a},
 		{name: "create", enabled: true, config: a, state: none, plan: a, wantCalls: []string{"create"}},
@@ -120,7 +121,7 @@ func TestPlanDryRun(t *testing.T) {
 		{name: "rejected", enabled: true, config: a, state: none, plan: a, err: fmt.Errorf("dash0 api error: invalid (status: 400)"),
 			wantCalls: []string{"create"}, wantErrorSummary: "Dash0 rejected the planned create"},
 		{name: "no server dry run", enabled: true, config: a, state: none, plan: a, err: fmt.Errorf("%w: POST /api/datasets", dash0.ErrDryRunNotSupported),
-			wantCalls: []string{"create"}},
+			wantCalls: []string{"create"}, wantWarningSummary: "Not checked by Dash0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -133,11 +134,15 @@ func TestPlanDryRun(t *testing.T) {
 				resp.Diagnostics.AddError("earlier", "an earlier plan step failed")
 			}
 
-			planDryRun(context.Background(), tt.enabled, r, req, resp)
+			planDryRun(context.Background(), tt.enabled, nil, r, req, resp)
 
 			assert.Equal(t, tt.wantCalls, r.calls)
 			for _, dryRun := range r.dryRuns {
 				assert.True(t, dryRun, "every write must run under dash0.WithDryRun")
+			}
+			if tt.wantWarningSummary != "" {
+				require.Equal(t, 1, resp.Diagnostics.WarningsCount())
+				assert.Equal(t, tt.wantWarningSummary, resp.Diagnostics.Warnings()[0].Summary())
 			}
 			if tt.wantErrorSummary == "" {
 				require.False(t, resp.Diagnostics.HasError(), "diagnostics: %v", resp.Diagnostics)

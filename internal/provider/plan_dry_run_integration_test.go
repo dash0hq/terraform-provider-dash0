@@ -128,6 +128,7 @@ func TestIntegration_PlanDryRun_ChecksTheCreateOfAReplacement(t *testing.T) {
 
 func TestIntegration_PlanDryRun_RejectionFailsThePlan(t *testing.T) {
 	mock, factories := setupIntegrationTest(t)
+	mock.resources["/api/datasets/default"] = []byte(`{"kind":"Dash0Dataset","metadata":{"name":"default"}}`)
 	mock.rejectDryRuns("display name is reserved")
 
 	resource.Test(t, resource.TestCase{
@@ -144,6 +145,25 @@ func TestIntegration_PlanDryRun_RejectionFailsThePlan(t *testing.T) {
 	for _, r := range mock.getRequests(http.MethodPut, "/api/dashboards/") {
 		assert.Contains(t, r.Query, "dryRun=true", "a rejected plan must send no real write")
 	}
+}
+
+func TestIntegration_PlanDryRun_ChecksLocallyAnAssetOfADatasetDash0DoesNotHave(t *testing.T) {
+	mock, factories := setupIntegrationTest(t)
+	mock.rejectDryRuns("dataset not found")
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: factories,
+		Steps: []resource.TestStep{
+			{
+				Config:             planDryRunDashboardConfigIn(true, "Test Dashboard", "staging"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+
+	assert.NotEmpty(t, dryRunRequests(mock, http.MethodPut))
+	assert.NotEmpty(t, mock.getRequests(http.MethodGet, "/api/datasets/staging"))
 }
 
 func TestIntegration_PlanDryRun_OffSendsNoDryRun(t *testing.T) {

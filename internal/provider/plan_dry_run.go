@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -15,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 
 	dash0 "github.com/dash0hq/dash0-api-client-go"
+	"github.com/dash0hq/terraform-provider-dash0/internal/provider/client"
 )
 
 // planDryRun has Dash0 check the write that a plan proposes, without storing anything, when the
@@ -22,7 +24,7 @@ import (
 // It runs the resource's own Create, Update or Delete under dash0.WithDryRun, so the request is the
 // one apply would send, and reports what Dash0 rejects as a plan error.
 // A write without a server-side dry run fails in the client before it is sent, and is skipped.
-func planDryRun(ctx context.Context, enabled bool, r resource.Resource, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+func planDryRun(ctx context.Context, enabled bool, c client.Client, r resource.Resource, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if !enabled || resp.Diagnostics.HasError() {
 		return
 	}
@@ -61,15 +63,38 @@ func planDryRun(ctx context.Context, enabled bool, r resource.Resource, req reso
 		diags = updateResp.Diagnostics
 	}
 
+	if !diags.HasError() {
+		return
+	}
 	for _, d := range diags.Errors() {
 		if strings.Contains(d.Detail(), dash0.ErrDryRunNotSupported.Error()) {
-			tflog.Debug(ctx, "Skipping the plan dry run: Dash0 has no dry run for this "+action)
+			resp.Diagnostics.AddWarning("Not checked by Dash0", fmt.Sprintf("The planned %s was validated locally only: Dash0 has no dry run for it yet.", action))
 			return
 		}
+	}
+	if dataset := missingDataset(ctx, c, resp.Plan); dataset != "" {
+		resp.Diagnostics.AddWarning("Not checked by Dash0", fmt.Sprintf("The planned %s was validated locally only: Dash0 can check it once dataset %q exists.", action, dataset))
+		return
 	}
 	for _, d := range diags.Errors() {
 		resp.Diagnostics.AddError("Dash0 rejected the planned "+action, d.Detail())
 	}
+}
+
+// missingDataset returns the planned dataset when Dash0 does not have it, as when the same plan
+// creates it, and "" otherwise.
+func missingDataset(ctx context.Context, c client.Client, plan tfsdk.Plan) string {
+	if c == nil || plan.Raw.IsNull() {
+		return ""
+	}
+	var dataset types.String
+	if plan.GetAttribute(ctx, path.Root("dataset"), &dataset).HasError() || dataset.IsNull() || dataset.IsUnknown() || dataset.ValueString() == "" {
+		return ""
+	}
+	if _, err := c.GetDataset(ctx, dataset.ValueString()); dash0.IsNotFound(err) {
+		return dataset.ValueString()
+	}
+	return ""
 }
 
 // requiresReplace reports whether the plan replaces the resource. The framework adds the paths that
