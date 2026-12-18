@@ -27,6 +27,7 @@ import (
 var (
 	_ resource.Resource                = &SyntheticCheckResource{}
 	_ resource.ResourceWithConfigure   = &SyntheticCheckResource{}
+	_ resource.ResourceWithModifyPlan  = &SyntheticCheckResource{}
 	_ resource.ResourceWithImportState = &SyntheticCheckResource{}
 )
 
@@ -37,7 +38,8 @@ func NewSyntheticCheckResource() resource.Resource {
 
 // SyntheticCheckResource is the resource implementation.
 type SyntheticCheckResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 	// defaultDataset is the provider-level default dataset, inherited by this
 	// resource's `dataset` attribute when it is omitted from configuration.
 	defaultDataset string
@@ -68,6 +70,7 @@ func (r *SyntheticCheckResource) Configure(_ context.Context, req resource.Confi
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 	r.defaultDataset = data.defaultDataset
 }
 
@@ -340,4 +343,9 @@ func (r *SyntheticCheckResource) ImportState(ctx context.Context, req resource.I
 	r.resolveSyntheticCheck(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("url"), model.URL)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *SyntheticCheckResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r, req, resp)
 }

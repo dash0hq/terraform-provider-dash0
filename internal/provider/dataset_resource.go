@@ -90,7 +90,8 @@ func NewDatasetResource() resource.Resource {
 
 // DatasetResource is the resource implementation.
 type DatasetResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 }
 
 // datasetModel is the Terraform state model for a dataset resource.
@@ -139,6 +140,7 @@ func (r *DatasetResource) Configure(_ context.Context, req resource.ConfigureReq
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 }
 
 func (r *DatasetResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -322,7 +324,7 @@ func (r *DatasetResource) ValidateConfig(ctx context.Context, req resource.Valid
 // ModifyPlan sets id from the configured slug and forces replacement when the
 // slug changes, because the Dash0 API treats the slug as immutable. Without a
 // configured slug, id is unknown on create and keeps the state value after.
-func (r *DatasetResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+func (r *DatasetResource) modifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() {
 		return // destroy
 	}
@@ -502,4 +504,10 @@ func (r *DatasetResource) ImportState(ctx context.Context, req resource.ImportSt
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), slug)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("origin"), stringOrNull(origin))...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("dataset_yaml"), apiResponseJSON)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *DatasetResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	r.modifyPlan(ctx, req, resp)
+	planDryRun(ctx, r.planDryRun, r, req, resp)
 }

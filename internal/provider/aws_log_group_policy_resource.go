@@ -25,6 +25,7 @@ import (
 var (
 	_ resource.Resource                   = &AwsLogGroupPolicyResource{}
 	_ resource.ResourceWithConfigure      = &AwsLogGroupPolicyResource{}
+	_ resource.ResourceWithModifyPlan     = &AwsLogGroupPolicyResource{}
 	_ resource.ResourceWithImportState    = &AwsLogGroupPolicyResource{}
 	_ resource.ResourceWithValidateConfig = &AwsLogGroupPolicyResource{}
 )
@@ -40,7 +41,8 @@ func NewAwsLogGroupPolicyResource() resource.Resource {
 
 // AwsLogGroupPolicyResource manages the log-group instrumentation policy of one AWS integration.
 type AwsLogGroupPolicyResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 }
 
 type awsLogGroupPolicyModel struct {
@@ -66,6 +68,7 @@ func (r *AwsLogGroupPolicyResource) Configure(_ context.Context, req resource.Co
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 }
 
 func (r *AwsLogGroupPolicyResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -309,4 +312,9 @@ func (r *AwsLogGroupPolicyResource) ImportState(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("origin"), stringOrNull(origin))...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("deletion_disposition"), string(dash0.AwsLogGroupPolicyDispositionKeep))...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("aws_log_group_policy_yaml"), apiJSON)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *AwsLogGroupPolicyResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r, req, resp)
 }

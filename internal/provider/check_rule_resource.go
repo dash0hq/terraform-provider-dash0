@@ -27,6 +27,7 @@ import (
 var (
 	_ resource.Resource                = &CheckRuleResource{}
 	_ resource.ResourceWithConfigure   = &CheckRuleResource{}
+	_ resource.ResourceWithModifyPlan  = &CheckRuleResource{}
 	_ resource.ResourceWithImportState = &CheckRuleResource{}
 )
 
@@ -37,7 +38,8 @@ func NewCheckRuleResource() resource.Resource {
 
 // CheckRuleResource is the resource implementation.
 type CheckRuleResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 	// defaultDataset is the provider-level default dataset, inherited by this
 	// resource's `dataset` attribute when it is omitted from configuration.
 	defaultDataset string
@@ -68,6 +70,7 @@ func (r *CheckRuleResource) Configure(_ context.Context, req resource.ConfigureR
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 	r.defaultDataset = data.defaultDataset
 }
 
@@ -383,4 +386,9 @@ func injectMetadataName(sourceYAML, targetYAML string) string {
 		return string(out)
 	}
 	return targetYAML
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *CheckRuleResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r, req, resp)
 }

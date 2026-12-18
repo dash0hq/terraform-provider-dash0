@@ -78,6 +78,7 @@ func warnIfRoutingAssetsSet(channelYaml string, diags *diag.Diagnostics) {
 var (
 	_ resource.Resource                   = &NotificationChannelResource{}
 	_ resource.ResourceWithConfigure      = &NotificationChannelResource{}
+	_ resource.ResourceWithModifyPlan     = &NotificationChannelResource{}
 	_ resource.ResourceWithImportState    = &NotificationChannelResource{}
 	_ resource.ResourceWithValidateConfig = &NotificationChannelResource{}
 )
@@ -89,7 +90,8 @@ func NewNotificationChannelResource() resource.Resource {
 
 // NotificationChannelResource is the resource implementation.
 type NotificationChannelResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 }
 
 // notificationChannelModel is the Terraform state model for a notification channel resource.
@@ -116,6 +118,7 @@ func (r *NotificationChannelResource) Configure(_ context.Context, req resource.
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 }
 
 func (r *NotificationChannelResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -393,4 +396,9 @@ func (r *NotificationChannelResource) ImportState(ctx context.Context, req resou
 	r.resolveNotificationChannel(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("url"), model.URL)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *NotificationChannelResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r, req, resp)
 }

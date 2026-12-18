@@ -42,7 +42,8 @@ func NewCustomSkillResource() resource.Resource {
 
 // CustomSkillResource manages an Agent0 custom skill.
 type CustomSkillResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 }
 
 // customSkillModel is the Terraform state model for a custom skill resource.
@@ -78,6 +79,7 @@ func (r *CustomSkillResource) Configure(_ context.Context, req resource.Configur
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 }
 
 func (r *CustomSkillResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -183,7 +185,7 @@ func validateCustomSkillYAML(skillYAML string, diags *diag.Diagnostics) {
 // that Terraform creates or that has a tf_ origin. A skill created in the
 // Dash0 UI or with the Dash0 CLI and adopted with terraform import keeps
 // accepting them.
-func (r *CustomSkillResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+func (r *CustomSkillResource) modifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() {
 		return
 	}
@@ -412,4 +414,10 @@ func (r *CustomSkillResource) ImportState(ctx context.Context, req resource.Impo
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("origin"), stringOrNull(origin))...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), stringOrNull(id))...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("custom_skill_yaml"), apiResponseJSON)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *CustomSkillResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	r.modifyPlan(ctx, req, resp)
+	planDryRun(ctx, r.planDryRun, r, req, resp)
 }

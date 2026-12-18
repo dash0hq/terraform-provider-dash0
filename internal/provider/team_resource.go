@@ -91,6 +91,7 @@ func warnIfCustomTeamMetadataSet(teamYaml string, diags *diag.Diagnostics) {
 var (
 	_ resource.Resource                   = &TeamResource{}
 	_ resource.ResourceWithConfigure      = &TeamResource{}
+	_ resource.ResourceWithModifyPlan     = &TeamResource{}
 	_ resource.ResourceWithImportState    = &TeamResource{}
 	_ resource.ResourceWithValidateConfig = &TeamResource{}
 )
@@ -102,7 +103,8 @@ func NewTeamResource() resource.Resource {
 
 // TeamResource is the resource implementation.
 type TeamResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 }
 
 // teamModel is the Terraform state model for a team resource.
@@ -128,6 +130,7 @@ func (r *TeamResource) Configure(_ context.Context, req resource.ConfigureReques
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 }
 
 func (r *TeamResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -471,4 +474,9 @@ func (r *TeamResource) ImportState(ctx context.Context, req resource.ImportState
 	model := teamModel{Origin: types.StringValue(origin)}
 	r.resolveTeamID(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *TeamResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r, req, resp)
 }

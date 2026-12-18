@@ -75,6 +75,7 @@ func clearCredentialEnv(t *testing.T) {
 	t.Setenv("DASH0_AUTH_TOKEN", "")
 	t.Setenv("DASH0_OTLP_URL", "")
 	t.Setenv("DASH0_DATASET", "")
+	t.Setenv("DASH0_PLAN_DRY_RUN", "")
 	t.Setenv("DASH0_CONFIG_DIR", filepath.Join(t.TempDir(), "no-config-here"))
 }
 
@@ -96,6 +97,11 @@ func providerTestConfigWithOtlpURL(url, authToken, profile, otlpURL *string, max
 // providerTestConfigFull builds a tfsdk.Config with every provider attribute
 // exposed for tests. Pass nil for any value to leave it unset (null).
 func providerTestConfigFull(url, authToken, profile, otlpURL, dataset *string, maxRetries *int64) tfsdk.Config {
+	return providerTestConfigWithPlanDryRun(url, authToken, profile, otlpURL, dataset, maxRetries, nil)
+}
+
+// providerTestConfigWithPlanDryRun is providerTestConfigFull with plan_dry_run set too.
+func providerTestConfigWithPlanDryRun(url, authToken, profile, otlpURL, dataset *string, maxRetries *int64, planDryRun *bool) tfsdk.Config {
 	stringVal := func(p *string) tftypes.Value {
 		if p == nil {
 			return tftypes.NewValue(tftypes.String, nil)
@@ -108,23 +114,31 @@ func providerTestConfigFull(url, authToken, profile, otlpURL, dataset *string, m
 		}
 		return tftypes.NewValue(tftypes.Number, *p)
 	}
+	boolVal := func(p *bool) tftypes.Value {
+		if p == nil {
+			return tftypes.NewValue(tftypes.Bool, nil)
+		}
+		return tftypes.NewValue(tftypes.Bool, *p)
+	}
 	return tfsdk.Config{
 		Raw: tftypes.NewValue(tftypes.Object{
 			AttributeTypes: map[string]tftypes.Type{
-				"url":         tftypes.String,
-				"auth_token":  tftypes.String,
-				"otlp_url":    tftypes.String,
-				"profile":     tftypes.String,
-				"dataset":     tftypes.String,
-				"max_retries": tftypes.Number,
+				"url":          tftypes.String,
+				"auth_token":   tftypes.String,
+				"otlp_url":     tftypes.String,
+				"profile":      tftypes.String,
+				"dataset":      tftypes.String,
+				"max_retries":  tftypes.Number,
+				"plan_dry_run": tftypes.Bool,
 			},
 		}, map[string]tftypes.Value{
-			"url":         stringVal(url),
-			"auth_token":  stringVal(authToken),
-			"otlp_url":    stringVal(otlpURL),
-			"profile":     stringVal(profile),
-			"dataset":     stringVal(dataset),
-			"max_retries": numberVal(maxRetries),
+			"url":          stringVal(url),
+			"auth_token":   stringVal(authToken),
+			"otlp_url":     stringVal(otlpURL),
+			"profile":      stringVal(profile),
+			"dataset":      stringVal(dataset),
+			"max_retries":  numberVal(maxRetries),
+			"plan_dry_run": boolVal(planDryRun),
 		}),
 		Schema: providerSchema(),
 	}
@@ -132,6 +146,7 @@ func providerTestConfigFull(url, authToken, profile, otlpURL, dataset *string, m
 
 func strPtr(s string) *string { return &s }
 func int64Ptr(n int64) *int64 { return &n }
+func boolPtr(b bool) *bool    { return &b }
 
 func TestDash0Provider_Metadata(t *testing.T) {
 	p := &dash0Provider{version: "1.0.0"}
@@ -979,4 +994,43 @@ func TestDash0Provider_Configure_DefaultDataset(t *testing.T) {
 		require.True(t, ok, "resp.ResourceData should be a resourceProviderData, got %T", resp.ResourceData)
 		assert.Equal(t, "default", data.defaultDataset)
 	})
+}
+
+func TestDash0Provider_Configure_PlanDryRun(t *testing.T) {
+	tests := []struct {
+		name        string
+		env         string
+		attr        *bool
+		want        bool
+		expectError bool
+	}{
+		{name: "off by default", want: false},
+		{name: "env enables it", env: "true", want: true},
+		{name: "attribute enables it", attr: boolPtr(true), want: true},
+		{name: "env wins over attribute", env: "false", attr: boolPtr(true), want: false},
+		{name: "invalid env", env: "maybe", expectError: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearCredentialEnv(t)
+			t.Setenv("DASH0_PLAN_DRY_RUN", tt.env)
+
+			p := &dash0Provider{}
+			req := provider.ConfigureRequest{Config: providerTestConfigWithPlanDryRun(
+				strPtr("https://api.attr.com"), strPtr("auth_attr_token"), nil, nil, nil, nil, tt.attr,
+			)}
+			resp := &provider.ConfigureResponse{}
+			p.Configure(context.Background(), req, resp)
+
+			if tt.expectError {
+				require.True(t, resp.Diagnostics.HasError())
+				assert.Equal(t, "Invalid DASH0_PLAN_DRY_RUN", resp.Diagnostics.Errors()[0].Summary())
+				return
+			}
+			require.False(t, resp.Diagnostics.HasError(), "diagnostics: %v", resp.Diagnostics.Errors())
+			data, ok := resp.ResourceData.(resourceProviderData)
+			require.True(t, ok)
+			assert.Equal(t, tt.want, data.planDryRun)
+		})
+	}
 }

@@ -28,6 +28,7 @@ import (
 var (
 	_ resource.Resource                   = &SignalToMetricsResource{}
 	_ resource.ResourceWithConfigure      = &SignalToMetricsResource{}
+	_ resource.ResourceWithModifyPlan     = &SignalToMetricsResource{}
 	_ resource.ResourceWithImportState    = &SignalToMetricsResource{}
 	_ resource.ResourceWithValidateConfig = &SignalToMetricsResource{}
 )
@@ -39,7 +40,8 @@ func NewSignalToMetricsResource() resource.Resource {
 
 // SignalToMetricsResource is the resource implementation.
 type SignalToMetricsResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 	// defaultDataset is the provider-level default dataset, inherited by this
 	// resource's `dataset` attribute when it is omitted from configuration.
 	defaultDataset string
@@ -71,6 +73,7 @@ func (r *SignalToMetricsResource) Configure(_ context.Context, req resource.Conf
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 	r.defaultDataset = data.defaultDataset
 }
 
@@ -598,4 +601,9 @@ func (r *SignalToMetricsResource) ImportState(ctx context.Context, req resource.
 	model := signalToMetricsModel{Origin: types.StringValue(origin), Dataset: types.StringValue(dataset)}
 	r.resolveSignalToMetrics(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *SignalToMetricsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r, req, resp)
 }
