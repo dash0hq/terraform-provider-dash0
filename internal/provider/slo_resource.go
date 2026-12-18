@@ -27,6 +27,7 @@ import (
 var (
 	_ resource.Resource                = &SLOResource{}
 	_ resource.ResourceWithConfigure   = &SLOResource{}
+	_ resource.ResourceWithModifyPlan  = &SLOResource{}
 	_ resource.ResourceWithImportState = &SLOResource{}
 )
 
@@ -37,7 +38,8 @@ func NewSLOResource() resource.Resource {
 
 // SLOResource is the resource implementation.
 type SLOResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 	// defaultDataset is the provider-level default dataset, inherited by this
 	// resource's `dataset` attribute when it is omitted from configuration.
 	defaultDataset string
@@ -68,6 +70,7 @@ func (r *SLOResource) Configure(_ context.Context, req resource.ConfigureRequest
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 	r.defaultDataset = data.defaultDataset
 }
 
@@ -125,6 +128,9 @@ func (r *SLOResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 // metadata: failures are surfaced as warnings and leave the attributes null
 // rather than failing the operation.
 func (r *SLOResource) resolveSLO(ctx context.Context, model *sloModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, sloURL, err := r.client.ResolveSLO(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(
@@ -339,4 +345,9 @@ func (r *SLOResource) ImportState(ctx context.Context, req resource.ImportStateR
 	r.resolveSLO(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("url"), model.URL)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *SLOResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r.client, r.defaultDataset, r, req, resp)
 }

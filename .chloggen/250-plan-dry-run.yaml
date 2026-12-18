@@ -1,0 +1,13 @@
+change_type: enhancement
+
+component: provider
+
+note: "`plan_dry_run` has `terraform plan` check each planned write with a Dash0 server-side dry run."
+
+issues: [250]
+
+subtext: |
+  Set `plan_dry_run = true` on the provider, or `DASH0_PLAN_DRY_RUN=true`, and each planned create, update and delete is sent to Dash0 as a dry run: Dash0 runs every check of the write and stores nothing, so a rejected write fails the plan instead of the apply.
+  Auth tokens, and the creation of datasets and telemetry transformation rules, have no server-side dry run and are not checked.
+
+change_logs: []

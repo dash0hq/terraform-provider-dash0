@@ -27,6 +27,7 @@ import (
 var (
 	_ resource.Resource                = &ViewResource{}
 	_ resource.ResourceWithConfigure   = &ViewResource{}
+	_ resource.ResourceWithModifyPlan  = &ViewResource{}
 	_ resource.ResourceWithImportState = &ViewResource{}
 )
 
@@ -37,7 +38,8 @@ func NewViewResource() resource.Resource {
 
 // ViewResource is the resource implementation.
 type ViewResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 	// defaultDataset is the provider-level default dataset, inherited by this
 	// resource's `dataset` attribute when it is omitted from configuration.
 	defaultDataset string
@@ -68,6 +70,7 @@ func (r *ViewResource) Configure(_ context.Context, req resource.ConfigureReques
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 	r.defaultDataset = data.defaultDataset
 }
 
@@ -125,6 +128,9 @@ func (r *ViewResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 // metadata: failures are surfaced as warnings and leave the attributes null
 // rather than failing the operation.
 func (r *ViewResource) resolveView(ctx context.Context, model *viewModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, viewURL, err := r.client.ResolveView(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(
@@ -339,4 +345,9 @@ func (r *ViewResource) ImportState(ctx context.Context, req resource.ImportState
 	r.resolveView(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("url"), model.URL)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *ViewResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r.client, r.defaultDataset, r, req, resp)
 }

@@ -65,6 +65,7 @@ func timeSeriesAggregationYAMLEquivalent(yamlA, yamlB string, additionalIgnoredF
 var (
 	_ resource.Resource                   = &TimeSeriesAggregationResource{}
 	_ resource.ResourceWithConfigure      = &TimeSeriesAggregationResource{}
+	_ resource.ResourceWithModifyPlan     = &TimeSeriesAggregationResource{}
 	_ resource.ResourceWithImportState    = &TimeSeriesAggregationResource{}
 	_ resource.ResourceWithValidateConfig = &TimeSeriesAggregationResource{}
 )
@@ -76,7 +77,8 @@ func NewTimeSeriesAggregationResource() resource.Resource {
 
 // TimeSeriesAggregationResource is the resource implementation.
 type TimeSeriesAggregationResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 	// defaultDataset is the provider-level default dataset, inherited by this
 	// resource's `dataset` attribute when it is omitted from configuration.
 	defaultDataset string
@@ -108,6 +110,7 @@ func (r *TimeSeriesAggregationResource) Configure(_ context.Context, req resourc
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 	r.defaultDataset = data.defaultDataset
 }
 
@@ -244,6 +247,9 @@ func parseAndValidateTimeSeriesAggregationYAML(document string, diags *diag.Diag
 // metadata: failures are surfaced as warnings and leave the attribute null
 // rather than failing the operation.
 func (r *TimeSeriesAggregationResource) resolveTimeSeriesAggregation(ctx context.Context, model *timeSeriesAggregationModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, err := r.client.ResolveTimeSeriesAggregation(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(
@@ -465,4 +471,9 @@ func (r *TimeSeriesAggregationResource) ImportState(ctx context.Context, req res
 	model := timeSeriesAggregationModel{Origin: types.StringValue(origin), Dataset: types.StringValue(dataset)}
 	r.resolveTimeSeriesAggregation(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *TimeSeriesAggregationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r.client, r.defaultDataset, r, req, resp)
 }

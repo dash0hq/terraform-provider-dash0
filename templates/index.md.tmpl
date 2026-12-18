@@ -50,6 +50,7 @@ The following environment variables are supported:
 | `DASH0_CONFIG_DIR` | No | Directory containing the dash0 CLI configuration files (`activeProfile`, `profiles.json`). Used when loading credentials from a CLI profile. | `~/.dash0` |
 | `DASH0_DATASET` | No | Default dataset used by dataset-scoped resources that omit their own `dataset` attribute. Overrides the `dataset` provider attribute. | `"default"` |
 | `DASH0_MAX_RETRIES` | No | Maximum number of retries for failed API requests (0–5). Overrides the `max_retries` provider attribute. | `3` |
+| `DASH0_PLAN_DRY_RUN` | No | `true` to have `terraform plan` run a server-side dry run of each planned write. Overrides the `plan_dry_run` provider attribute. | `false` |
 
 ### Option 2: Provider Configuration
 
@@ -64,6 +65,14 @@ provider "dash0" {
 ```
 
 Environment variables take precedence over provider configuration attributes when both are set.
+
+### Checking writes at plan time
+
+With `plan_dry_run = true` (or `DASH0_PLAN_DRY_RUN=true`), `terraform plan` sends each planned create, update and delete to Dash0 as a dry run: Dash0 runs every check of the write and stores nothing.
+A write that Dash0 would reject, for missing permissions, a limit, a validation error or a conflict with a stored asset, fails the plan instead of the apply.
+Writes without a server-side dry run are validated locally only, with a warning: `dash0_auth_token`, and the creation of `dash0_dataset` and `dash0_telemetry_transformation_rule`. So is a resource in a dataset Dash0 does not have yet, such as one the same plan creates: Dash0 can check it once the dataset exists.
+
+~> **Note:** With `plan_dry_run`, planning needs a token that can write the planned assets, and makes one API call per changed resource.
 
 ### Option 3: dash0 CLI profile
 

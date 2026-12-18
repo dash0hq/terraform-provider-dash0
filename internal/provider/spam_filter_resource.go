@@ -27,6 +27,7 @@ import (
 var (
 	_ resource.Resource                   = &SpamFilterResource{}
 	_ resource.ResourceWithConfigure      = &SpamFilterResource{}
+	_ resource.ResourceWithModifyPlan     = &SpamFilterResource{}
 	_ resource.ResourceWithImportState    = &SpamFilterResource{}
 	_ resource.ResourceWithValidateConfig = &SpamFilterResource{}
 )
@@ -38,7 +39,8 @@ func NewSpamFilterResource() resource.Resource {
 
 // SpamFilterResource is the resource implementation.
 type SpamFilterResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 	// defaultDataset is the provider-level default dataset, inherited by this
 	// resource's `dataset` attribute when it is omitted from configuration.
 	defaultDataset string
@@ -68,6 +70,7 @@ func (r *SpamFilterResource) Configure(_ context.Context, req resource.Configure
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 	r.defaultDataset = data.defaultDataset
 }
 
@@ -192,6 +195,9 @@ func parseAndValidateSpamFilterYAML(spamFilterYAML string, diags *diag.Diagnosti
 // metadata: failures are surfaced as warnings and leave the attribute null
 // rather than failing the operation.
 func (r *SpamFilterResource) resolveSpamFilter(ctx context.Context, model *spamFilterModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, err := r.client.ResolveSpamFilter(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(
@@ -394,4 +400,9 @@ func (r *SpamFilterResource) ImportState(ctx context.Context, req resource.Impor
 	model := spamFilterModel{Origin: types.StringValue(origin), Dataset: types.StringValue(dataset)}
 	r.resolveSpamFilter(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *SpamFilterResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r.client, "", r, req, resp)
 }

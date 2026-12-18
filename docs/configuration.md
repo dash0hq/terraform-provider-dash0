@@ -13,6 +13,7 @@ Credentials can also be sourced from a [Dash0 CLI](https://dash0.com/docs/dash0/
 | `profile` | string | Optional | Name of a Dash0 CLI profile whose credentials should be used. Only consulted when neither environment variables nor the `url`/`auth_token`/`otlp_url` attributes are set. |
 | `dataset` | string | Optional | Default dataset used by dataset-scoped resources (dashboards, check rules, generative AI evaluations, recording rules, sampling rules, signal-to-metrics rules, SLOs, spam filters, synthetic checks, time series aggregations, views) that omit their own `dataset` attribute. Default: `DASH0_DATASET`, then the CLI profile's dataset, then `"default"`. |
 | `max_retries` | number | Optional | Maximum number of retries for failed API requests. Range: `0`–`5`. Default: `3`. |
+| `plan_dry_run` | bool | Optional | Whether `terraform plan` has Dash0 check each planned create, update and delete without storing anything, so that permissions, limits, validation and conflicts with stored assets fail the plan instead of the apply. Writes without a server-side dry run, and resources in a dataset Dash0 does not have yet (such as one the same plan creates), are validated locally only, with a warning: `dash0_auth_token`, and the creation of `dash0_dataset` and `dash0_telemetry_transformation_rule`. Planning then needs a token that can write the planned assets, and makes one API call per changed resource. Default: `false`. |
 
 ## Environment variables
 
@@ -27,6 +28,7 @@ Environment variables take precedence over the equivalent `provider` block attri
 | `DASH0_CONFIG_DIR` | No | Directory containing the Dash0 CLI configuration files (`activeProfile`, `profiles.json`). Used when loading credentials from a CLI profile. | `~/.dash0` |
 | `DASH0_DATASET` | No | Default dataset used by dataset-scoped resources that omit their own `dataset` attribute. Overrides the `dataset` provider attribute. | `"default"` |
 | `DASH0_MAX_RETRIES` | No | Maximum number of retries for failed API requests (0–5). Overrides the `max_retries` provider attribute. | `3` |
+| `DASH0_PLAN_DRY_RUN` | No | `true` to have `terraform plan` run a server-side dry run of each planned write. Overrides the `plan_dry_run` provider attribute. | `false` |
 
 ¹ Required unless credentials are supplied through the `provider` block or a Dash0 CLI profile.
 

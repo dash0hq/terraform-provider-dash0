@@ -27,6 +27,7 @@ import (
 var (
 	_ resource.Resource                = &RecordingRuleResource{}
 	_ resource.ResourceWithConfigure   = &RecordingRuleResource{}
+	_ resource.ResourceWithModifyPlan  = &RecordingRuleResource{}
 	_ resource.ResourceWithImportState = &RecordingRuleResource{}
 )
 
@@ -37,7 +38,8 @@ func NewRecordingRuleResource() resource.Resource {
 
 // RecordingRuleResource is the resource implementation.
 type RecordingRuleResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 	// defaultDataset is the provider-level default dataset, inherited by this
 	// resource's `dataset` attribute when it is omitted from configuration.
 	defaultDataset string
@@ -67,6 +69,7 @@ func (r *RecordingRuleResource) Configure(_ context.Context, req resource.Config
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 	r.defaultDataset = data.defaultDataset
 }
 
@@ -118,6 +121,9 @@ func (r *RecordingRuleResource) Schema(_ context.Context, _ resource.SchemaReque
 // metadata: failures are surfaced as warnings and leave the attribute null
 // rather than failing the operation.
 func (r *RecordingRuleResource) resolveRecordingRule(ctx context.Context, model *recordingRuleModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, err := r.client.ResolveRecordingRule(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(
@@ -328,4 +334,9 @@ func (r *RecordingRuleResource) ImportState(ctx context.Context, req resource.Im
 	model := recordingRuleModel{Origin: types.StringValue(origin), Dataset: types.StringValue(dataset)}
 	r.resolveRecordingRule(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *RecordingRuleResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r.client, r.defaultDataset, r, req, resp)
 }
