@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   Manages a Dash0 Time Series Aggregation. Time series aggregations roll up raw metric data points into pre-aggregated series, reducing cardinality and query cost while keeping the dimensions you care about.
   ~> Note: An auth token needs the * action to create, update or delete a time series aggregation, and *:read or * to read one. Any other token receives a 403 naming the missing permission.
-  In the auth token settings, * is shown as All permissions (querying, ingesting and configuring) and *:read as Reading. When the provider signs in as a user through an OAuth-enabled Dash0 CLI profile, Dash0 checks the user's dataset permissions instead: dataset:read to read the aggregation and dataset:write to change it.
+  In the auth token settings, * is shown as All permissions (querying, ingesting and configuring) and *:read as Reading. When the provider signs in as a user through an OAuth-enabled Dash0 CLI profile, Dash0 checks the user's dataset permissions instead: dataset:read to read the aggregation, and dataset:write to change it. On a dataset managed by Terraform, the operator or the platform, nobody can be granted dataset:write, so changing the aggregation there needs the Admin role instead.
   Origins are unique per organization, while each aggregation belongs to exactly one dataset. Applying the same document to a second dataset under the same origin is rejected by the API. Terraform is structurally safe here because every resource instance generates its own random tf_-prefixed origin, but note that dataset is RequiresReplace: changing it destroys the aggregation and re-creates it under a new origin.
   ~> Note: spec.enabled is required. The provider always sends a value for it, so an omitted field would silently create a disabled aggregation and later switch off one enabled elsewhere.
 ---
@@ -16,7 +16,7 @@ Manages a Dash0 Time Series Aggregation. Time series aggregations roll up raw me
 
 ~> **Note:** An auth token needs the `*` action to create, update or delete a time series aggregation, and `*:read` or `*` to read one. Any other token receives a 403 naming the missing permission.
 
-In the auth token settings, `*` is shown as **All permissions (querying, ingesting and configuring)** and `*:read` as **Reading**. When the provider signs in as a user through an OAuth-enabled Dash0 CLI profile, Dash0 checks the user's dataset permissions instead: `dataset:read` to read the aggregation and `dataset:write` to change it.
+In the auth token settings, `*` is shown as **All permissions (querying, ingesting and configuring)** and `*:read` as **Reading**. When the provider signs in as a user through an OAuth-enabled Dash0 CLI profile, Dash0 checks the user's dataset permissions instead: `dataset:read` to read the aggregation, and `dataset:write` to change it. On a dataset managed by Terraform, the operator or the platform, nobody can be granted `dataset:write`, so changing the aggregation there needs the Admin role instead.
 
 Origins are unique per organization, while each aggregation belongs to exactly one dataset. Applying the same document to a second dataset under the same origin is rejected by the API. Terraform is structurally safe here because every resource instance generates its own random `tf_`-prefixed origin, but note that `dataset` is `RequiresReplace`: changing it destroys the aggregation and re-creates it under a new origin.
 
