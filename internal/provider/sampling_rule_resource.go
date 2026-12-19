@@ -87,7 +87,10 @@ func (r *SamplingRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 			"OTTL expression, or a probabilistic share of all traces. See " +
 			"[Sample Traces](https://dash0.com/docs/dash0/telemetry/signal-control/sample-traces) for the " +
 			"condition kinds and their limits.\n\n" +
-			"~> **Note:** Creating a sampling rule requires an auth token with the admin role.\n\n" +
+			"~> **Note:** An auth token needs the `*` action to create, update or delete a sampling rule, and `*:read` or `*` to read one. Any other token receives a 403.\n\n" +
+			"In the auth token settings, `*` is shown as **All permissions (querying, ingesting and configuring)** and `*:read` as **Reading**. " +
+			"When the provider signs in as a user through an OAuth-enabled Dash0 CLI profile, Dash0 checks the user's dataset permissions instead: " +
+			"`dataset:read` to read the rule and `dataset:write` to change it.\n\n" +
 			"~> **Note:** `spec.enabled` is required. The provider always sends a value for it, so an " +
 			"omitted field would silently create a disabled rule and later switch off one enabled elsewhere.\n\n" +
 			"Changing `dataset` destroys the rule and re-creates it under a new origin.",

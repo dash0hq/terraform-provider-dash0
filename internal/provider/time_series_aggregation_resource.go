@@ -123,8 +123,10 @@ func (r *TimeSeriesAggregationResource) Schema(_ context.Context, _ resource.Sch
 		Description: "Manages a Dash0 Time Series Aggregation. Time series aggregations roll up raw metric " +
 			"data points into pre-aggregated series, reducing cardinality and query cost while keeping the " +
 			"dimensions you care about.\n\n" +
-			"~> **Note:** Every time series aggregation API call requires the organization-admin role. A token " +
-			"without it is rejected with a 403 naming the missing role.\n\n" +
+			"~> **Note:** An auth token needs the `*` action to create, update or delete a time series aggregation, and `*:read` or `*` to read one. Any other token receives a 403 naming the missing permission.\n\n" +
+			"In the auth token settings, `*` is shown as **All permissions (querying, ingesting and configuring)** and `*:read` as **Reading**. " +
+			"When the provider signs in as a user through an OAuth-enabled Dash0 CLI profile, Dash0 checks the user's dataset permissions instead: " +
+			"`dataset:read` to read the aggregation and `dataset:write` to change it.\n\n" +
 			"Origins are unique per organization, while each aggregation belongs to exactly one dataset. " +
 			"Applying the same document to a second dataset under the same origin is rejected by the API. " +
 			"Terraform is structurally safe here because every resource instance generates its own random " +
