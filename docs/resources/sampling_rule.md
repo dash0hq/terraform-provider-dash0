@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   Manages a Dash0 Sampling Rule. Sampling rules decide which traces Dash0 keeps: each rule keeps the traces that match its conditions, such as traces with an error span, traces that match an OTTL expression, or a probabilistic share of all traces. See Sample Traces https://dash0.com/docs/dash0/telemetry/signal-control/sample-traces for the condition kinds and their limits.
   ~> Note: An auth token needs the * action to create, update or delete a sampling rule, and *:read or * to read one. Any other token receives a 403.
-  In the auth token settings, * is shown as All permissions (querying, ingesting and configuring) and *:read as Reading. When the provider signs in as a user through an OAuth-enabled Dash0 CLI profile, Dash0 checks the user's dataset permissions instead: dataset:read to read the rule and dataset:write to change it.
+  In the auth token settings, * is shown as All permissions (querying, ingesting and configuring) and *:read as Reading. When the provider signs in as a user through an OAuth-enabled Dash0 CLI profile, Dash0 checks the user's dataset permissions instead: dataset:read to read the rule, and dataset:write to change it. On a dataset managed by Terraform, the operator or the platform, nobody can be granted dataset:write, so changing the rule there needs the Admin role instead.
   ~> Note: spec.enabled is required. The provider always sends a value for it, so an omitted field would silently create a disabled rule and later switch off one enabled elsewhere.
   Changing dataset destroys the rule and re-creates it under a new origin.
 ---
@@ -16,7 +16,7 @@ Manages a Dash0 Sampling Rule. Sampling rules decide which traces Dash0 keeps: e
 
 ~> **Note:** An auth token needs the `*` action to create, update or delete a sampling rule, and `*:read` or `*` to read one. Any other token receives a 403.
 
-In the auth token settings, `*` is shown as **All permissions (querying, ingesting and configuring)** and `*:read` as **Reading**. When the provider signs in as a user through an OAuth-enabled Dash0 CLI profile, Dash0 checks the user's dataset permissions instead: `dataset:read` to read the rule and `dataset:write` to change it.
+In the auth token settings, `*` is shown as **All permissions (querying, ingesting and configuring)** and `*:read` as **Reading**. When the provider signs in as a user through an OAuth-enabled Dash0 CLI profile, Dash0 checks the user's dataset permissions instead: `dataset:read` to read the rule, and `dataset:write` to change it. On a dataset managed by Terraform, the operator or the platform, nobody can be granted `dataset:write`, so changing the rule there needs the Admin role instead.
 
 ~> **Note:** `spec.enabled` is required. The provider always sends a value for it, so an omitted field would silently create a disabled rule and later switch off one enabled elsewhere.
 
