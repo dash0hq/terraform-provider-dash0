@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 <!-- next version -->
 
+## 1.31.0
+
+
+### Enhancements
+
+
+- `provider`: `plan_dry_run` has `terraform plan` check each planned write with a Dash0 server-side dry run. (#250)
+  Set `plan_dry_run = true` on the provider, or `DASH0_PLAN_DRY_RUN=true`, and each planned create, update and delete is sent to Dash0 as a dry run: Dash0 runs every check of the write and stores nothing, so a rejected write fails the plan instead of the apply.
+  Auth tokens, and the creation of datasets and telemetry transformation rules, have no server-side dry run and are not checked.
+  
+
+
+### Bug Fixes
+
+
+- `docs`: Sampling rule and time series aggregation docs now name the auth token actions they need (`*` to write, `*:read` or `*` to read) instead of an admin role. (#251)
+
 ## 1.30.0
 
 
