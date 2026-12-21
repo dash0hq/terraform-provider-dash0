@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 
+	dash0 "github.com/dash0hq/dash0-api-client-go"
 	"github.com/dash0hq/terraform-provider-dash0/internal/converter"
 	"github.com/dash0hq/terraform-provider-dash0/internal/provider/client"
 	customplanmodifier "github.com/dash0hq/terraform-provider-dash0/internal/provider/planmodifier"
@@ -78,6 +79,7 @@ func warnIfRoutingAssetsSet(channelYaml string, diags *diag.Diagnostics) {
 var (
 	_ resource.Resource                   = &NotificationChannelResource{}
 	_ resource.ResourceWithConfigure      = &NotificationChannelResource{}
+	_ resource.ResourceWithModifyPlan     = &NotificationChannelResource{}
 	_ resource.ResourceWithImportState    = &NotificationChannelResource{}
 	_ resource.ResourceWithValidateConfig = &NotificationChannelResource{}
 )
@@ -89,7 +91,8 @@ func NewNotificationChannelResource() resource.Resource {
 
 // NotificationChannelResource is the resource implementation.
 type NotificationChannelResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 }
 
 // notificationChannelModel is the Terraform state model for a notification channel resource.
@@ -116,6 +119,7 @@ func (r *NotificationChannelResource) Configure(_ context.Context, req resource.
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 }
 
 func (r *NotificationChannelResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -195,6 +199,9 @@ func (r *NotificationChannelResource) Schema(_ context.Context, _ resource.Schem
 // best-effort metadata: failures are surfaced as warnings and leave the
 // attributes null rather than failing the operation.
 func (r *NotificationChannelResource) resolveNotificationChannel(ctx context.Context, model *notificationChannelModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, channelURL, err := r.client.ResolveNotificationChannel(ctx, model.Origin.ValueString())
 	if err != nil {
 		diags.AddWarning(
@@ -393,4 +400,9 @@ func (r *NotificationChannelResource) ImportState(ctx context.Context, req resou
 	r.resolveNotificationChannel(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("url"), model.URL)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *NotificationChannelResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r.client, "", r, req, resp)
 }

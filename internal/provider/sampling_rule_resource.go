@@ -27,6 +27,7 @@ import (
 var (
 	_ resource.Resource                   = &SamplingRuleResource{}
 	_ resource.ResourceWithConfigure      = &SamplingRuleResource{}
+	_ resource.ResourceWithModifyPlan     = &SamplingRuleResource{}
 	_ resource.ResourceWithImportState    = &SamplingRuleResource{}
 	_ resource.ResourceWithValidateConfig = &SamplingRuleResource{}
 )
@@ -38,7 +39,8 @@ func NewSamplingRuleResource() resource.Resource {
 
 // SamplingRuleResource is the resource implementation.
 type SamplingRuleResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 	// defaultDataset is the provider-level default dataset, inherited by this
 	// resource's `dataset` attribute when it is omitted from configuration.
 	defaultDataset string
@@ -70,6 +72,7 @@ func (r *SamplingRuleResource) Configure(_ context.Context, req resource.Configu
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 	r.defaultDataset = data.defaultDataset
 }
 
@@ -195,6 +198,9 @@ func parseAndValidateSamplingRuleYAML(document string, diags *diag.Diagnostics) 
 // failures are surfaced as warnings and leave the attribute null rather than
 // failing the operation.
 func (r *SamplingRuleResource) resolveSamplingRule(ctx context.Context, model *samplingRuleModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, err := r.client.ResolveSamplingRule(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(
@@ -404,4 +410,9 @@ func (r *SamplingRuleResource) ImportState(ctx context.Context, req resource.Imp
 	model := samplingRuleModel{Origin: types.StringValue(origin), Dataset: types.StringValue(dataset)}
 	r.resolveSamplingRule(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *SamplingRuleResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r.client, r.defaultDataset, r, req, resp)
 }

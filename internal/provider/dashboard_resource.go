@@ -27,6 +27,7 @@ import (
 var (
 	_ resource.Resource                = &DashboardResource{}
 	_ resource.ResourceWithConfigure   = &DashboardResource{}
+	_ resource.ResourceWithModifyPlan  = &DashboardResource{}
 	_ resource.ResourceWithImportState = &DashboardResource{}
 )
 
@@ -37,7 +38,8 @@ func NewDashboardResource() resource.Resource {
 
 // DashboardResource is the resource implementation.
 type DashboardResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 	// defaultDataset is the provider-level default dataset, inherited by this
 	// resource's `dataset` attribute when it is omitted from configuration.
 	defaultDataset string
@@ -68,6 +70,7 @@ func (r *DashboardResource) Configure(_ context.Context, req resource.ConfigureR
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 	r.defaultDataset = data.defaultDataset
 }
 
@@ -125,6 +128,9 @@ func (r *DashboardResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 // best-effort metadata: failures are surfaced as warnings and leave the
 // attributes null rather than failing the operation.
 func (r *DashboardResource) resolveDashboard(ctx context.Context, model *dashboardModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, dashboardURL, err := r.client.ResolveDashboard(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(
@@ -340,4 +346,9 @@ func (r *DashboardResource) ImportState(ctx context.Context, req resource.Import
 	r.resolveDashboard(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("url"), model.URL)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *DashboardResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r.client, r.defaultDataset, r, req, resp)
 }

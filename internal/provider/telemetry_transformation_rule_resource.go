@@ -26,6 +26,7 @@ import (
 var (
 	_ resource.Resource                   = &TelemetryTransformationRuleResource{}
 	_ resource.ResourceWithConfigure      = &TelemetryTransformationRuleResource{}
+	_ resource.ResourceWithModifyPlan     = &TelemetryTransformationRuleResource{}
 	_ resource.ResourceWithImportState    = &TelemetryTransformationRuleResource{}
 	_ resource.ResourceWithValidateConfig = &TelemetryTransformationRuleResource{}
 )
@@ -34,6 +35,7 @@ const telemetryTransformationRuleYAMLAttribute = "telemetry_transformation_rule_
 
 type TelemetryTransformationRuleResource struct {
 	client         client.Client
+	planDryRun     bool
 	defaultDataset string
 }
 
@@ -108,6 +110,7 @@ func (r *TelemetryTransformationRuleResource) Configure(_ context.Context, req r
 		return
 	}
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 	r.defaultDataset = data.defaultDataset
 }
 
@@ -277,4 +280,9 @@ func (r *TelemetryTransformationRuleResource) ImportState(ctx context.Context, r
 		TelemetryTransformationRuleYAML: types.StringValue(body),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *TelemetryTransformationRuleResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r.client, "", r, req, resp)
 }

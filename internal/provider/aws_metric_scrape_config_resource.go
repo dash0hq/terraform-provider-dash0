@@ -25,6 +25,7 @@ import (
 var (
 	_ resource.Resource                   = &AwsMetricScrapeConfigResource{}
 	_ resource.ResourceWithConfigure      = &AwsMetricScrapeConfigResource{}
+	_ resource.ResourceWithModifyPlan     = &AwsMetricScrapeConfigResource{}
 	_ resource.ResourceWithImportState    = &AwsMetricScrapeConfigResource{}
 	_ resource.ResourceWithValidateConfig = &AwsMetricScrapeConfigResource{}
 )
@@ -41,7 +42,8 @@ func NewAwsMetricScrapeConfigResource() resource.Resource {
 
 // AwsMetricScrapeConfigResource manages the CloudWatch metric scrape config of one AWS integration.
 type AwsMetricScrapeConfigResource struct {
-	client client.Client
+	client     client.Client
+	planDryRun bool
 }
 
 type awsMetricScrapeConfigModel struct {
@@ -66,6 +68,7 @@ func (r *AwsMetricScrapeConfigResource) Configure(_ context.Context, req resourc
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 }
 
 func (r *AwsMetricScrapeConfigResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -314,4 +317,9 @@ func (r *AwsMetricScrapeConfigResource) ImportState(ctx context.Context, req res
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("integration_id"), integrationID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("origin"), stringOrNull(origin))...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("aws_metric_scrape_config_yaml"), apiJSON)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *AwsMetricScrapeConfigResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r.client, "", r, req, resp)
 }

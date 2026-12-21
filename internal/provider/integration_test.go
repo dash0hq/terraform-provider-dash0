@@ -26,6 +26,8 @@ type mockDash0API struct {
 	mu        sync.Mutex
 	resources map[string][]byte // path -> last stored body
 	requests  []recordedRequest
+	// dryRunRejection, when set, is the message of a 400 answered to every dry run.
+	dryRunRejection string
 }
 
 type recordedRequest struct {
@@ -60,6 +62,21 @@ func (m *mockDash0API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Determine the resource key from the path (strip query params from storage key)
 	key := r.URL.Path
 
+	if r.URL.Query().Get("dryRun") == "true" {
+		w.Header().Set("Content-Type", "application/json")
+		if m.dryRunRejection != "" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = fmt.Fprintf(w, `{"error":{"code":400,"message":%q}}`, m.dryRunRejection)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		if len(body) == 0 {
+			body = []byte(`{}`)
+		}
+		_, _ = w.Write(body)
+		return
+	}
+
 	switch r.Method {
 	case http.MethodPut:
 		// Strip null/zero fields before storing, like a real API would
@@ -92,6 +109,12 @@ func (m *mockDash0API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
+}
+
+func (m *mockDash0API) rejectDryRuns(message string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.dryRunRejection = message
 }
 
 func (m *mockDash0API) getRequests(method, pathPrefix string) []recordedRequest {

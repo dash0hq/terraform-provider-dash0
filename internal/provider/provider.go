@@ -50,6 +50,7 @@ type providerConfigModel struct {
 	Profile    types.String `tfsdk:"profile"`
 	Dataset    types.String `tfsdk:"dataset"`
 	MaxRetries types.Int64  `tfsdk:"max_retries"`
+	PlanDryRun types.Bool   `tfsdk:"plan_dry_run"`
 }
 
 // resourceProviderData is what Configure stores as resp.ResourceData. It
@@ -59,6 +60,7 @@ type providerConfigModel struct {
 type resourceProviderData struct {
 	client         client.Client
 	defaultDataset string
+	planDryRun     bool
 }
 
 // Metadata returns the provider type name.
@@ -95,6 +97,10 @@ func providerSchema() schema.Schema {
 			"max_retries": schema.Int64Attribute{
 				Optional:    true,
 				Description: "Maximum number of retries for failed API requests (0–5). If omitted, the DASH0_MAX_RETRIES environment variable is used. Defaults to 3.",
+			},
+			"plan_dry_run": schema.BoolAttribute{
+				Optional:    true,
+				Description: "Whether `terraform plan` has Dash0 check each planned create, update and delete without storing anything, so that permissions, limits, validation and conflicts with stored assets fail the plan instead of the apply. The writes of resources without a server-side dry run, such as `dash0_auth_token`, the creation of `dash0_dataset` and `dash0_telemetry_transformation_rule`, are not checked. Planning then needs a token that can write the planned assets, and makes one API call per changed resource. If omitted, the DASH0_PLAN_DRY_RUN environment variable is used, which also overrides this attribute. Defaults to false.",
 			},
 		},
 	}
@@ -457,8 +463,20 @@ func (p *dash0Provider) Configure(ctx context.Context, req provider.ConfigureReq
 		return
 	}
 
+	planDryRun := false
+	if v := os.Getenv("DASH0_PLAN_DRY_RUN"); v != "" {
+		parsed, err := strconv.ParseBool(v)
+		if err != nil {
+			resp.Diagnostics.AddError("Invalid DASH0_PLAN_DRY_RUN", fmt.Sprintf("DASH0_PLAN_DRY_RUN must be true or false, got: %q", v))
+			return
+		}
+		planDryRun = parsed
+	} else if !cfg.PlanDryRun.IsNull() && !cfg.PlanDryRun.IsUnknown() {
+		planDryRun = cfg.PlanDryRun.ValueBool()
+	}
+
 	resp.DataSourceData = dash0Client
-	resp.ResourceData = resourceProviderData{client: dash0Client, defaultDataset: defaultDataset}
+	resp.ResourceData = resourceProviderData{client: dash0Client, defaultDataset: defaultDataset, planDryRun: planDryRun}
 	resp.ActionData = dash0Client
 
 	tflog.Info(ctx, "Configured Dash0 client", map[string]any{"success": true})

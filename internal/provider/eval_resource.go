@@ -25,6 +25,7 @@ import (
 var (
 	_ resource.Resource                   = &EvalResource{}
 	_ resource.ResourceWithConfigure      = &EvalResource{}
+	_ resource.ResourceWithModifyPlan     = &EvalResource{}
 	_ resource.ResourceWithImportState    = &EvalResource{}
 	_ resource.ResourceWithValidateConfig = &EvalResource{}
 )
@@ -39,6 +40,7 @@ func NewEvalResource() resource.Resource {
 // EvalResource is the resource implementation.
 type EvalResource struct {
 	client         client.Client
+	planDryRun     bool
 	defaultDataset string
 }
 
@@ -64,6 +66,7 @@ func (r *EvalResource) Configure(_ context.Context, req resource.ConfigureReques
 	}
 
 	r.client = data.client
+	r.planDryRun = data.planDryRun
 	r.defaultDataset = data.defaultDataset
 }
 
@@ -264,6 +267,9 @@ func errorIfEvalUnsupportedMetadata(metadata map[string]interface{}, diags *diag
 // resolveEval populates the server-assigned id on the model.
 // The id is best-effort metadata: a failure is a warning and leaves it null.
 func (r *EvalResource) resolveEval(ctx context.Context, model *evalModel, diags *diag.Diagnostics) {
+	if dash0.IsDryRun(ctx) {
+		return
+	}
 	id, err := r.client.ResolveEval(ctx, model.Origin.ValueString(), model.Dataset.ValueString())
 	if err != nil {
 		diags.AddWarning(
@@ -449,4 +455,9 @@ func (r *EvalResource) ImportState(ctx context.Context, req resource.ImportState
 	model := evalModel{Origin: types.StringValue(origin), Dataset: types.StringValue(dataset)}
 	r.resolveEval(ctx, &model, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
+}
+
+// ModifyPlan has Dash0 check the planned write when the provider's plan_dry_run is enabled.
+func (r *EvalResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	planDryRun(ctx, r.planDryRun, r.client, r.defaultDataset, r, req, resp)
 }
