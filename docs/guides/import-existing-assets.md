@@ -56,7 +56,7 @@ dash0 dashboards list --dataset "$DATASET" -o wide --limit 500
 The default `--limit` is 50, so bump it (or paginate) for any organization with more assets than that.
 Use the value in the `ORIGIN` column when it is populated; when it is empty (typical for assets originally created in the Dash0 UI), use the `ID` column instead — the API accepts either.
 
-The same pattern works for every dataset-scoped asset kind — `dash0 views list`, `dash0 check-rules list`, `dash0 synthetic-checks list`, `dash0 recording-rules list`, `dash0 slos list`, `dash0 -X spam-filters list`, `dash0 -X evals list` (experimental commands need `-X` or `--experimental`), and `dash0 tsa list` (the alias for `dash0 time-series-aggregations list`; every time series aggregation command requires the organization-admin role).
+The same pattern works for every dataset-scoped asset kind: `dash0 views list`, `dash0 check-rules list`, `dash0 synthetic-checks list`, `dash0 recording-rules list`, `dash0 slos list`, `dash0 spam-filters list`, `dash0 -X evals list` (experimental commands need `-X` or `--experimental`), and `dash0 tsa list` (the alias for `dash0 time-series-aggregations list`; with an auth token, the time series aggregation commands need the `*:read` action to read and the `*` action to write).
 The CLI has no sampling-rules command yet; list sampling rules with the raw API command `dash0 -X api /api/sampling-rules --dataset "$DATASET"`, which prints them under `.samplingRules`.
 The CLI has no signal-to-metrics command yet; list signal-to-metrics rules with the raw API command `dash0 -X api /api/signal-to-metrics --dataset "$DATASET"`, which prints them under `.signalToMetrics`.
 Telemetry transformation rules also use the raw API command, not a dedicated CLI subcommand:
