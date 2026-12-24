@@ -53,6 +53,9 @@ kind: Dash0Sampling
 metadata:
   name: roundtrip-test-sampling-rule
 spec:
+  labels:
+    - roundtrip:terraform
+    - shared
   enabled: false
   display:
     name: Roundtrip Test Sampling Rule
@@ -141,6 +144,9 @@ kind: Dash0Sampling
 metadata:
   name: roundtrip-test-sampling-rule
 spec:
+  labels:
+    - roundtrip:terraform-updated
+    - shared
   enabled: false
   display:
     name: Roundtrip Test Sampling Rule - Updated

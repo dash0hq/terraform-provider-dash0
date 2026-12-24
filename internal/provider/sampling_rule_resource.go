@@ -122,6 +122,7 @@ func (r *SamplingRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 			"sampling_rule_yaml": schema.StringAttribute{
 				Description: "The sampling rule definition in YAML format. The YAML must declare `kind: Dash0Sampling`, an explicit `spec.enabled`, and `spec.conditions`, a tree of `probabilistic`, `ottl`, `error` and `and` conditions. " +
 					"`spec.display.name` and `spec.rateLimit` are optional. " +
+					"`spec.labels` optionally lists up to 32 labels, such as `cluster:prod-1`. They only help you organize the rules and do not change where a rule runs. " +
 					"`metadata.labels.custom` holds your own labels and is covered by drift detection. The other `metadata.labels` keys are server-managed and ignored.",
 				Required: true,
 				PlanModifiers: []planmodifier.String{

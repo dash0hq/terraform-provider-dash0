@@ -118,6 +118,7 @@ func (r *SpamFilterResource) Schema(_ context.Context, _ resource.SchemaRequest,
 					"`context` (`v1alpha2`, a single signal type). The signal type is one of `log`, `span`, `datapoint`, " +
 					"`web_event` or `profile_sample`. The `apiVersion` field determines which shape is expected. " +
 					"The optional `metadata.annotations` key `dash0.com/enabled` takes the quoted string `\"true\"` (the default) or `\"false\"`. " +
+					"`spec.labels` optionally lists up to 32 labels, such as `cluster:prod-1`. An edge collector with a rule selection skips the labeled rules that do not match it. " +
 					"`metadata.labels` is not covered by drift detection.",
 				Required: true,
 				PlanModifiers: []planmodifier.String{

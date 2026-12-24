@@ -164,6 +164,7 @@ func (r *TimeSeriesAggregationResource) Schema(_ context.Context, _ resource.Sch
 					"`spec.priority` is defaulted by the server (to `2`) and is excluded from drift detection when omitted from the configuration. " +
 					"`spec.gaugeAggregation` (`avg`, `sum`, `min`, `max` or `last`) sets how gauges are merged; `last` is the default and is treated as equal to an omitted field. " +
 					"`spec.attributeModifications[]` accepts `keep_attributes` and `drop_attributes`, scoped with `spec.attributeModifications[].spec.context` (`resource`, `scope` or `datapoint`; when omitted, the modification applies to all three contexts), and `keep_entity` and `drop_entity` with `spec.attributeModifications[].spec.entities`, a list of OpenTelemetry entity types such as `k8s.pod`. The order of list items does not cause a diff. " +
+					"`spec.labels` optionally lists up to 32 labels, such as `cluster:prod-1`. They only help you organize the rules and do not change where a rule runs. " +
 					"`metadata.labels.custom` holds your own labels and is covered by drift detection. The other `metadata.labels` keys are server-managed and ignored.",
 				Required: true,
 				PlanModifiers: []planmodifier.String{

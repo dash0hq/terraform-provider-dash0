@@ -1,0 +1,9 @@
+change_type: enhancement
+component: spam_filter, sampling_rule, signal_to_metrics, time_series_aggregation, telemetry_transformation_rule
+note: "Document rule labels: set them in `spec.labels` of the rule YAML, and edge collectors can select the rules they run by label"
+# Replace with the pull request number.
+issues: []
+subtext: |
+  Provider versions from v1.30.0 send and compare `spec.labels`.
+  Older versions drop them.
+change_logs: []
