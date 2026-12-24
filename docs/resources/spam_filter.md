@@ -28,6 +28,10 @@ kind: Dash0SpamFilter
 metadata:
   name: Drop noisy health checks
 spec:
+  # Edge collectors can select the filters they run by these labels.
+  labels:
+    - cluster:prod-1
+    - shared
   contexts:
     - log
   filter:
@@ -81,7 +85,7 @@ EOF
 
 ### Required
 
-- `spam_filter_yaml` (String) The spam filter definition in YAML format. The YAML must include a `metadata.name` field and a `spec` with a `filter` (list of key-value matchers) and either `contexts` (`v1alpha1`, a list holding exactly one signal type) or `context` (`v1alpha2`, a single signal type). The signal type is one of `log`, `span`, `datapoint`, `web_event` or `profile_sample`. The `apiVersion` field determines which shape is expected. The optional `metadata.annotations` key `dash0.com/enabled` takes the quoted string `"true"` (the default) or `"false"`. `metadata.labels` is not covered by drift detection.
+- `spam_filter_yaml` (String) The spam filter definition in YAML format. The YAML must include a `metadata.name` field and a `spec` with a `filter` (list of key-value matchers) and either `contexts` (`v1alpha1`, a list holding exactly one signal type) or `context` (`v1alpha2`, a single signal type). The signal type is one of `log`, `span`, `datapoint`, `web_event` or `profile_sample`. The `apiVersion` field determines which shape is expected. The optional `metadata.annotations` key `dash0.com/enabled` takes the quoted string `"true"` (the default) or `"false"`. `spec.labels` optionally lists up to 32 labels, such as `cluster:prod-1`. An edge collector with a rule selection skips the labeled rules that do not match it. `metadata.labels` is not covered by drift detection.
 
 ### Optional
 

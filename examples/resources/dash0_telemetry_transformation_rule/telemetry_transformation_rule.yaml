@@ -2,6 +2,10 @@ kind: Dash0TelemetryTransformationRule
 metadata:
   name: normalize-user-id
 spec:
+  # Edge collectors can select the rules they run by these labels.
+  labels:
+    - cluster:prod-1
+    - shared
   # Keep disabled until the transformations have been checked against your telemetry.
   enabled: false
   display:

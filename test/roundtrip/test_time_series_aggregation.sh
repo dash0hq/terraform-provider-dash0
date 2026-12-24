@@ -50,6 +50,9 @@ kind: Dash0TimeSeriesAggregation
 metadata:
   name: roundtrip-test-tsa
 spec:
+  labels:
+    - roundtrip:terraform
+    - shared
   enabled: true
   display:
     name: Roundtrip Test TSA
@@ -112,6 +115,9 @@ kind: Dash0TimeSeriesAggregation
 metadata:
   name: roundtrip-test-tsa
 spec:
+  labels:
+    - roundtrip:terraform-updated
+    - shared
   enabled: true
   display:
     name: Roundtrip Test TSA - Updated
@@ -154,6 +160,9 @@ kind: Dash0TimeSeriesAggregation
 metadata:
   name: roundtrip-test-tsa
 spec:
+  labels:
+    - roundtrip:terraform-updated
+    - shared
   enabled: false
   display:
     name: Roundtrip Test TSA - Updated

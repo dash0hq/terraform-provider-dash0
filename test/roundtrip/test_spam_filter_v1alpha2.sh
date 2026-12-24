@@ -42,6 +42,9 @@ metadata:
   annotations:
     dash0.com/enabled: "true"
 spec:
+  labels:
+    - roundtrip:terraform
+    - shared
   context: log
   filter:
     - key: "severity_text"
@@ -99,6 +102,9 @@ metadata:
   annotations:
     dash0.com/enabled: "true"
 spec:
+  labels:
+    - roundtrip:terraform-updated
+    - shared
   context: log
   filter:
     - key: "severity_text"
@@ -138,6 +144,9 @@ metadata:
   annotations:
     dash0.com/enabled: "false"
 spec:
+  labels:
+    - roundtrip:terraform-updated
+    - shared
   context: log
   filter:
     - key: "severity_text"
@@ -162,6 +171,9 @@ kind: Dash0SpamFilter
 metadata:
   name: Drop debug logs (updated)
 spec:
+  labels:
+    - roundtrip:terraform-updated
+    - shared
   context: log
   filter:
     - key: "severity_text"

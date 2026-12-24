@@ -2,6 +2,10 @@ kind: Dash0SignalToMetrics
 metadata:
   name: checkout-errors
 spec:
+  # Edge collectors can select the rules they run by these labels.
+  labels:
+    - cluster:prod-1
+    - shared
   # Without this, the rule is created disabled and produces no metric.
   enabled: true
   display:
