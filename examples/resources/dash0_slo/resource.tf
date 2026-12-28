@@ -4,9 +4,8 @@ resource "dash0_slo" "checkout_availability" {
 }
 
 # Inline OpenSLO v1 document. Dash0 supports a constrained subset of OpenSLO:
-# a single objective, an inline `ratioMetric` indicator with `Occurrences`
-# budgeting or an inline `thresholdMetric` indicator with `Timeslices`
-# budgeting, and a rolling 28d (4w) window.
+# a single objective, an inline `ratioMetric` or `thresholdMetric` indicator,
+# `Occurrences` or `Timeslices` budgeting, and a rolling 28d (4w) window.
 #
 # `dash0.com/enable-default-check-rules: "false"` turns off the SLO's built-in
 # burn-rate check rule, and `"true"` turns it on. Without the annotation, a new
@@ -83,5 +82,47 @@ spec:
       target: 0.99
       op: lte
       value: 500
+YAML
+}
+
+# A ratio SLO with `Timeslices` budgeting judges each minute by its share of
+# good events. A minute is good when that share is at least `timeSliceTarget`.
+resource "dash0_slo" "checkout_availability_minutes" {
+  dataset = "default"
+
+  slo_yaml = <<-YAML
+apiVersion: openslo.com/v1
+kind: SLO
+metadata:
+  name: checkout-availability-minutes
+  annotations:
+    dash0.com/display-name: Checkout availability by minute
+spec:
+  description: At least 95 percent of checkout requests succeed in 99 percent of minutes over a rolling 28-day window.
+  service: checkout
+  budgetingMethod: Timeslices
+  timeWindow:
+    - duration: 28d
+      isRolling: true
+  indicator:
+    metadata:
+      name: checkout-success-ratio-by-minute
+    spec:
+      ratioMetric:
+        counter: true
+        good:
+          metricSource:
+            type: Prometheus
+            spec:
+              query: '{otel_metric_name="dash0.spans", service_name="checkout", otel_span_kind="SERVER", otel_span_status_code!="ERROR"}'
+        total:
+          metricSource:
+            type: Prometheus
+            spec:
+              query: '{otel_metric_name="dash0.spans", service_name="checkout", otel_span_kind="SERVER"}'
+  objectives:
+    - displayName: 95% success in 99% of minutes
+      target: 0.99
+      timeSliceTarget: 0.95
 YAML
 }

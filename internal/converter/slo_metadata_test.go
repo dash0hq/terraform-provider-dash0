@@ -319,6 +319,82 @@ func TestSLOYAMLEquivalent_ThresholdSLO(t *testing.T) {
 	}
 }
 
+func TestSLOYAMLEquivalent_RatioTimeslicesSLO(t *testing.T) {
+	tests := []struct {
+		name            string
+		configObjective string
+		apiObjective    string
+		wantEquivalent  bool
+	}{
+		{
+			name:            "time slice target",
+			configObjective: "timeSliceTarget: 0.95",
+			apiObjective:    `"timeSliceTarget":0.95`,
+			wantEquivalent:  true,
+		},
+		{
+			name:            "time slice window in seconds",
+			configObjective: "timeSliceTarget: 0.95\n      timeSliceWindow: 60s",
+			apiObjective:    `"timeSliceTarget":0.95,"timeSliceWindow":"1m"`,
+			wantEquivalent:  true,
+		},
+		{
+			name:            "time slice target edit",
+			configObjective: "timeSliceTarget: 0.9",
+			apiObjective:    `"timeSliceTarget":0.95`,
+			wantEquivalent:  false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := ratioTimeslicesSLOConfig(tt.configObjective)
+			apiResponse := ratioTimeslicesSLOAPIResponse(tt.apiObjective)
+
+			equivalent, err := SLOYAMLEquivalent(config, apiResponse, nil)
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantEquivalent, equivalent, "config:\n%s\napiResponse:\n%s", config, apiResponse)
+		})
+	}
+}
+
+func TestSLOYAMLEquivalent_ThresholdBudgetingMethod(t *testing.T) {
+	tests := []struct {
+		name           string
+		configMethod   string
+		apiMethod      string
+		wantEquivalent bool
+	}{
+		{
+			name:           "occurrences",
+			configMethod:   "Occurrences",
+			apiMethod:      "Occurrences",
+			wantEquivalent: true,
+		},
+		{
+			name:           "time slices to occurrences",
+			configMethod:   "Occurrences",
+			apiMethod:      "Timeslices",
+			wantEquivalent: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := strings.Replace(thresholdSLOConfig("op: lte\n      value: 500"),
+				"budgetingMethod: Timeslices", "budgetingMethod: "+tt.configMethod, 1)
+			apiResponse := strings.Replace(thresholdSLOAPIResponse(`"op":"lte","value":500`),
+				`"budgetingMethod":"Timeslices"`, `"budgetingMethod":"`+tt.apiMethod+`"`, 1)
+
+			equivalent, err := SLOYAMLEquivalent(config, apiResponse, nil)
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantEquivalent, equivalent, "config:\n%s\napiResponse:\n%s", config, apiResponse)
+		})
+	}
+}
+
 func TestSLOYAMLEquivalent_InvalidYAML(t *testing.T) {
 	_, err := SLOYAMLEquivalent("invalid: : yaml", sloYAMLWithMetadata(t, nil, nil), nil)
 
@@ -377,4 +453,49 @@ func thresholdSLOAPIResponse(objective string) string {
 		`"spec":{"budgetingMethod":"Timeslices","service":"checkout",` +
 		`"indicator":{"spec":{"thresholdMetric":{"metricSource":{"spec":{"query":"histogram_quantile(0.99, sum(rate({otel_metric_name=\"http.server.request.duration\", service_name=\"checkout\"}[1m]))) * 1000"},"type":"Prometheus"}}}},` +
 		`"objectives":[{"displayName":"checkout: p99 at most 500 ms","target":0.99,` + objective + `}]}}`
+}
+
+func ratioTimeslicesSLOConfig(objective string) string {
+	return `apiVersion: openslo.com/v1
+kind: SLO
+metadata:
+  name: checkout-availability-minutes
+  annotations:
+    dash0.com/display-name: Checkout availability by minute
+spec:
+  service: checkout
+  budgetingMethod: Timeslices
+  timeWindow:
+    - duration: 28d
+      isRolling: true
+  indicator:
+    spec:
+      ratioMetric:
+        counter: true
+        good:
+          metricSource:
+            type: Prometheus
+            spec:
+              query: '{otel_metric_name="dash0.spans", service_name="checkout", otel_span_kind="SERVER", otel_span_status_code!="ERROR"}'
+        total:
+          metricSource:
+            type: Prometheus
+            spec:
+              query: '{otel_metric_name="dash0.spans", service_name="checkout", otel_span_kind="SERVER"}'
+  objectives:
+    - displayName: 95% success in 99% of minutes
+      target: 0.99
+      ` + objective + "\n"
+}
+
+func ratioTimeslicesSLOAPIResponse(objective string) string {
+	return `{"apiVersion":"openslo.com/v1","kind":"SLO","metadata":{"name":"checkout-availability-minutes",` +
+		`"labels":{"dash0.com/dataset":"default","dash0.com/id":"slo_01may35352fnpaxync1bdw3jvt","dash0.com/origin":"tf_578cc680","dash0.com/source":"terraform","dash0.com/version":"1"},` +
+		`"annotations":{"dash0.com/built-in-alert-enabled":"true","dash0.com/created-at":"2026-12-28T10:29:19Z","dash0.com/display-name":"Checkout availability by minute","dash0.com/enabled":"true","dash0.com/updated-at":"2026-12-28T10:29:19Z","dash0.com/window-start":"2026-12-28T10:29:19Z"}},` +
+		`"spec":{"budgetingMethod":"Timeslices","service":"checkout",` +
+		`"indicator":{"spec":{"ratioMetric":{"counter":true,` +
+		`"good":{"metricSource":{"spec":{"query":"{otel_metric_name=\"dash0.spans\", service_name=\"checkout\", otel_span_kind=\"SERVER\", otel_span_status_code!=\"ERROR\"}"},"type":"Prometheus"}},` +
+		`"total":{"metricSource":{"spec":{"query":"{otel_metric_name=\"dash0.spans\", service_name=\"checkout\", otel_span_kind=\"SERVER\"}"},"type":"Prometheus"}}}}},` +
+		`"objectives":[{"displayName":"95% success in 99% of minutes","target":0.99,` + objective + `}],` +
+		`"timeWindow":[{"duration":"28d","isRolling":true}]}}`
 }
