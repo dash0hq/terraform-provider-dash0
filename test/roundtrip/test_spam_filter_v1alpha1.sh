@@ -39,6 +39,9 @@ metadata:
   annotations:
     dash0.com/enabled: "true"
 spec:
+  labels:
+    - roundtrip:terraform
+    - shared
   contexts:
     - log
   filter:
@@ -97,6 +100,9 @@ metadata:
   annotations:
     dash0.com/enabled: "true"
 spec:
+  labels:
+    - roundtrip:terraform-updated
+    - shared
   contexts:
     - log
   filter:
@@ -136,6 +142,9 @@ metadata:
   annotations:
     dash0.com/enabled: "false"
 spec:
+  labels:
+    - roundtrip:terraform-updated
+    - shared
   contexts:
     - log
   filter:
@@ -161,6 +170,9 @@ kind: Dash0SpamFilter
 metadata:
   name: Drop noisy health checks (updated)
 spec:
+  labels:
+    - roundtrip:terraform-updated
+    - shared
   contexts:
     - log
   filter:

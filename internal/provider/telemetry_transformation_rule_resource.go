@@ -87,6 +87,7 @@ func (r *TelemetryTransformationRuleResource) Schema(_ context.Context, _ resour
 				Description: "The rule as YAML with `kind: Dash0TelemetryTransformationRule`, `metadata`, and `spec`. " +
 					"Set `spec.enabled` explicitly, the signal and context, and named `spec.transformations` with ordered statements. " +
 					"Priority defaults to 200; 0, 100, 200, 300, and 400 are supported. No apiVersion is required. " +
+					"`spec.labels` optionally lists up to 32 labels, such as `cluster:prod-1`. An edge collector with a rule selection skips the labeled rules that do not match it. " +
 					"Stored `spec.examples` are managed as part of the rule: omitting them removes them on update. Export the full rule with GET, not list, to keep examples. " +
 					"Server metadata does not cause drift. A supplied `dash0.com/updated-at` annotation is preserved for concurrency checks and a stale value fails the update. " +
 					"Remove that annotation from exported files for ongoing Terraform management without a fixed concurrency token. " +

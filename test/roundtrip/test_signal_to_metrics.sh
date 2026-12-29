@@ -76,6 +76,9 @@ kind: Dash0SignalToMetrics
 metadata:
   name: roundtrip-test-signal-to-metrics
 spec:
+  labels:
+    - roundtrip:terraform
+    - shared
   enabled: true
   display:
     name: Roundtrip Test Signal To Metrics
@@ -135,11 +138,12 @@ info "YAML equivalence check PASSED."
 # ---------------------------------------------------------------------------
 # Step 3: Update
 # ---------------------------------------------------------------------------
-info "Step 3: Updating the rule (display name and interval)..."
+info "Step 3: Updating the rule (display name, interval and a label)..."
 
 sed -i \
   -e 's/^    name: Roundtrip Test Signal To Metrics$/    name: Roundtrip Test Signal To Metrics - Updated/' \
   -e 's/^    interval: 60s$/    interval: 5m/' \
+  -e 's/^    - roundtrip:terraform$/    - roundtrip:terraform-updated/' \
   "${WORK_DIR}/signal_to_metrics.yaml"
 grep -q '^    interval: 5m$' "${WORK_DIR}/signal_to_metrics.yaml" \
   || fail "Test setup: could not change the interval"

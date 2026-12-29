@@ -2,6 +2,10 @@ kind: Dash0Sampling
 metadata:
   name: keep-production-errors
 spec:
+  # Labels help you organize the rules.
+  labels:
+    - cluster:prod-1
+    - shared
   # Without this, the rule is created disabled and keeps no traces.
   enabled: true
   display:

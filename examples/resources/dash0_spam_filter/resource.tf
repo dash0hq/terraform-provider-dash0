@@ -7,6 +7,10 @@ kind: Dash0SpamFilter
 metadata:
   name: Drop noisy health checks
 spec:
+  # Edge collectors can select the filters they run by these labels.
+  labels:
+    - cluster:prod-1
+    - shared
   contexts:
     - log
   filter:

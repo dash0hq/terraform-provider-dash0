@@ -120,6 +120,7 @@ func (r *SignalToMetricsResource) Schema(_ context.Context, _ resource.SchemaReq
 				Description: "The signal-to-metrics rule definition in YAML format. The YAML must declare `kind: Dash0SignalToMetrics`, an explicit `spec.enabled`, `spec.match` (the source signal and its filters), and `spec.output` (the metric name and interval). " +
 					"`spec.targetDatasetMode: original` is the default and is treated as equal to an omitted field. " +
 					"For a gauge output, `spec.output.gaugeAggregation` (`avg`, `sum`, `min`, `max` or `last`) sets how gauges are merged; `last` is the default and is treated as equal to an omitted field. " +
+					"`spec.labels` optionally lists up to 32 labels, such as `cluster:prod-1`. An edge collector with a rule selection skips the labeled rules that do not match it. " +
 					"The `dash0.com/folder-path` and `dash0.com/sharing` metadata annotations are supported, and changes to them trigger a resource update. " +
 					"Dash0 does not return them for signal-to-metrics rules yet, so a change made outside Terraform is detected only once it does, and `dash0.com/sharing` has no effect on access for this resource type. " +
 					"The other server-managed `metadata.labels` and `metadata.annotations` are ignored, and any other label (such as `custom`) or annotation is rejected, because the Dash0 API would drop it.",

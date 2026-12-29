@@ -3,6 +3,10 @@ kind: Dash0TimeSeriesAggregation
 metadata:
   name: http-server-request-duration
 spec:
+  # Labels help you organize the rules.
+  labels:
+    - cluster:prod-1
+    - shared
   # Without this, the aggregation is created disabled and produces no rollups.
   enabled: true
   display:

@@ -83,6 +83,9 @@ kind: Dash0TelemetryTransformationRule
 metadata:
   name: roundtrip-telemetry-transformation-rule
 spec:
+  labels:
+    - roundtrip:terraform
+    - shared
   enabled: false
   display:
     name: Roundtrip telemetry transformation rule
